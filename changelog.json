@@ -1,0 +1,493 @@
+{
+  "$schema": "./changelog.schema.json",
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-14",
+  "entries": [
+    {
+      "version": "4.4.0",
+      "tag": "release",
+      "intro": "First release this month! The last release created some new issues, so this update fixes them and adds some extra features!",
+      "sections": [
+        {
+          "title": "🔄 Updates",
+          "items": [
+            "Upstreamed to commit `5ef196f`",
+            "Updated Better Lyrics to commit `ea23b9b`"
+          ]
+        },
+        {
+          "title": "✨ New Features & UI",
+          "items": [
+            "Frameless PiP!",
+            "Added a new equalizer setting.",
+            "Added back the transparency plugin! [#38](https://github.com/NanKillBro/glassy-music-nankill/issues/38)",
+            "Adapted to the new YTM UI.",
+            "The performance improvement plugin now actually improves performance. ^(1)"
+          ]
+        },
+        {
+          "title": "🐛 Bug Fixes",
+          "items": [
+            "Fixed PiP not working in the last release. [#33](https://github.com/NanKillBro/glassy-music-nankill/issues/33)",
+            "Fixed subpixel background reveal jumps.",
+            "Fixed pre-scroll text sharpening pops.",
+            "Fixed audio distortion. [#34](https://github.com/NanKillBro/glassy-music-nankill/issues/34)",
+            "Fixed \"Disable Autoplay\" not working. [#34](https://github.com/NanKillBro/glassy-music-nankill/issues/34)",
+            "Fixed the skip-ai-music list.",
+            "Fixed album-color sometimes not working (hopefully)."
+          ]
+        },
+        {
+          "title": "📜 Other Changes",
+          "items": [
+            "Refactored the audio line."
+          ]
+        }
+      ],
+      "footnotes": [
+        "**(1)** Adapted PRs from pear-desktop: [#4845](https://github.com/pear-devs/pear-desktop/pull/4845), [#4883](https://github.com/pear-devs/pear-desktop/pull/4883)."
+      ]
+    },
+    {
+      "version": "4.3.0",
+      "tag": "release",
+      "intro": "This is the second release this month! If the last release focused on bug fixes and performance, then this release focuses on more new things!",
+      "sections": [
+        {
+          "title": "🔄 Updates",
+          "items": [
+            "Upstreamed to commit `dbddad1`",
+            "Updated Better Lyrics (New Engine) to commit `f25707e`"
+          ]
+        },
+        {
+          "title": "✨ New Features & UI",
+          "items": [
+            "Added a new 3-dot wave instrument note. ^(1)",
+            "Background lyrics are now hidden and show up with a cool animation. ^(1)",
+            "You can now open a separate lyrics window while keeping the main window on the YTM page.",
+            "Backgrounds that play before the main lyrics now appear on top of them.",
+            "Small performance improvement."
+          ]
+        },
+        {
+          "title": "🐛 Bug Fixes",
+          "items": [
+            "Fixed a lyrics ghosting issue in GlassyFlow when resuming autoscroll or playing the next track."
+          ]
+        },
+        {
+          "title": "📜 Other Changes",
+          "items": [
+            "Removed Better Lyrics (Old Engine).",
+            "Removed GlassyFlow and GlassyFlow Turbo.",
+            "Removed Better Lyrics Tacet.",
+            "Disabled renderer accessibility. ^(2)"
+          ]
+        }
+      ],
+      "footnotes": [
+        "**(1)** You can turn these features off in the Better Lyrics options if you have any problems.",
+        "**(2)** My input method uses AT-SPI, which enables renderer accessibility and causes lagging issues throughout the whole app."
+      ]
+    },
+    {
+      "version": "4.2.0",
+      "tag": "release",
+      "intro": "This update focuses mostly on bug fixes and performance improvements! Since this update changes the main lyrics engine and scrolling, let me know if you run into any issues.",
+      "sections": [
+        {
+          "title": "🔄 Updates",
+          "items": [
+            "Upstreamed to commit `f823400`",
+            "Updated Better Lyrics (New Engine) to commit `cfe9b06`",
+            "Backported some compatible fixes and features from the New Engine to Better Lyrics (Old Engine)."
+          ]
+        },
+        {
+          "title": "✨ New Features & UI",
+          "items": [
+            "Better Lyrics (New Engine) will be the default starting with this version. It gives you more performance, a smoother experience, and more features in this update. (The old engine is still here, but I'm planning to remove it in an upcoming update.)",
+            "Added a Performance tab in Better Lyrics (old & new engine) and Shaders. ^(1)",
+            "GlassyFlow Super is now the default scrolling mode: it's basically the Turbo one, but it fixes the main issue that has been here for a long time. Lyrics no longer drift when they move too fast. (I'm also planning to remove the old one in an upcoming update.)",
+            "Crossfade now uses the new Type 2 by default: a more seamless crossfade with no gaps. If it doesn't work well for you, try enabling PoToken.",
+            "Overall optimization for some app components."
+          ]
+        },
+        {
+          "title": "🐛 Bug Fixes",
+          "items": [
+            "Fixed playback status randomly jumping between playing and paused. (This should also fix Discord Rich Presence.)",
+            "Fixed MPRIS not working with the new player bar.",
+            "Lyrics now blur correctly when switching lines too quickly.",
+            "Fixed the search tab being offset to the top for users with the old player bar."
+          ]
+        },
+        {
+          "title": "📜 Other Changes",
+          "items": [
+            "The `smooth-transition` plugin will be enabled by default.",
+            "MPRIS will be enabled by default.",
+            "Added an option to change the artwork resolution (for plugins that use it). ^(2)",
+            "YouTube Music's WAAPI polyfill is now blocked by default. ^(2) ^(3)"
+          ]
+        }
+      ],
+      "footnotes": [
+        "**(1)** Experimental optimization. It may or may not improve your performance. You can try it and see if it works for you. In my testing, it does improve performance on paper.",
+        "**(2)** You can access these options via Options → Advanced Options.",
+        "**(3)** It's not needed on Electron, costs performance for nothing, and breaks compatibility with GlassyFlow.",
+        "**Note:** It seems that users with the new player bar will have a more laggy experience."
+      ]
+    },
+    {
+      "version": "4.1.1",
+      "tag": "release",
+      "intro": "Just a small update, nothing too special. I'm planning to work on a performance improvement for the app. I'm not sure whether it's possible, but it's worth a try. The next release will tell us whether it worked, lol. I've been busy recently, so you can expect commits to be pushed more slowly. PRs that improve the app experience are more than welcome!",
+      "sections": [
+        {
+          "title": "🔄 Updates",
+          "items": [
+            "Upstreamed to commit `7c55260`",
+            "Updated Better Lyrics (New Engine) to commit `8c2f405`",
+            "Backported some compatible fixes and features from the New Engine to Better Lyrics (Old Engine)."
+          ]
+        },
+        {
+          "title": "✨ New Features & UI",
+          "items": [
+            "Added the `dismiss-multidevice-popup` plugin. ^(1)",
+            "Updated some dependencies. For more details, see [this commit](https://github.com/NanKillBro/glassy-music-nankill/commit/21e95914107f2d60f73c70622dbb4dd92969e060).",
+            "The changelog in the About tab now updates dynamically.",
+            "Some new features from the Better Lyrics (New Engine) updates aren't listed here."
+          ]
+        },
+        {
+          "title": "🐛 Bug Fixes",
+          "items": [
+            "Fixed precise volume not working. ^(1)",
+            "Partially fixed the Better Lyrics (New Engine) popup, it may still not work reliably."
+          ]
+        }
+      ],
+      "footnotes": [
+        "**(1)** These changes were not made by me. I picked them from [michei69/pear-desktop](https://github.com/michei69/pear-desktop). Thank you so much!"
+      ]
+    },
+    {
+      "version": "4.1.0",
+      "tag": "release",
+      "intro": "🎉 **Thank you guys so much for 300 stars!** This means a lot to me! GitHub says it's already been two months since my last release, so here's a new version!",
+      "sections": [
+        {
+          "title": "🔄 Updates",
+          "items": [
+            "Upstreamed to commit `a883022`",
+            "Updated Better Lyrics (New Engine) to version `3.0.0.2` ^(4)",
+            "Backported some compatible fixes and features from the New Engine to Better Lyrics (Old Engine).",
+            "Updated Better Lyrics Shaders to version `1.5.0`"
+          ]
+        },
+        {
+          "title": "✨ New Features & UI",
+          "items": [
+            "Added the `smooth-transition` plugin (inspired by [pear-desktop PR #4462](https://github.com/pear-devs/pear-desktop/pull/4662)).",
+            "Added the crossfade plugin, which now works properly.",
+            "Added the `skip-ai-music` plugin from [pear-desktop PR #4646](https://github.com/pear-devs/pear-desktop/pull/4646).",
+            "You can now change Better Lyrics Shaders settings while using the Better Lyrics theme.",
+            "Added a new splash screen when opening the app, kind of like Discord's.",
+            "Added a button to download the currently playing track in its original quality.",
+            "Improved performance in a few areas. ^(1)",
+            "Some new features from the Better Lyrics and Better Lyrics Shaders updates aren't listed here."
+          ]
+        },
+        {
+          "title": "🐛 Bug Fixes",
+          "items": [
+            "Fixed solid colors in the new player, which may be part of an A/B test. ^(3)",
+            "Fixed an issue that prevented opening the Better Lyrics (New Engine) options.",
+            "Fixed some issues with the Better Lyrics theme editor.",
+            "Fixed the search tab being misaligned. ^(3)",
+            "Fixed song info becoming offset in crossfade after using fullscreen lyrics without fullscreen.",
+            "Fixed the fullscreen bottom-hover behavior: hovering at the bottom now shows the player bar as usual."
+          ]
+        },
+        {
+          "title": "📜 Other Changes",
+          "items": [
+            "Changed the sublabels for the Better Lyrics (Old Engine) and Better Lyrics (New Engine) options.",
+            "Changed the app ID from `glassy-music-nankill-mod` to `glassy-music-nankill`. ^(2)",
+            "Changed the WMClass from `nankill.xyz.glassymusic.mod` to `glassymusic.nankill`.",
+            "Disabled background throttling."
+          ]
+        }
+      ],
+      "footnotes": [
+        "**(1)** The smooth progress bar is disabled by default because it caused frequent layout recalculations. The in-app menu was also improved ([pear-desktop PR #4671](https://github.com/pear-devs/pear-desktop/pull/4671)), and only the active language is now loaded at startup ([pear-desktop PR #4674](https://github.com/pear-devs/pear-desktop/pull/4674)).",
+        "**(2)** This change may break some existing installations, so you may need to uninstall the app before updating to this version.",
+        "**(3)** YTM changed something that broke these things, and this update fixes them.",
+        "**(4)** It still has some UI bugs. I'll fix them in the next release."
+      ]
+    },
+    {
+      "version": "4.0.0",
+      "tag": "release",
+      "intro": "🎉 **Thank you guys so much for 200 stars!** This means a lot to me. No idea why my project has that many stars recently, but I decided to re-version the release so that future versions follow Semantic Versioning. So yeah, v4.0.0 is here guys! This update is bigger than normal.",
+      "sections": [
+        {
+          "title": "🔄 Updates",
+          "items": [
+            "Upstreamed to commit `1e2aac5`",
+            "Updated BL (New Engine) to version `2.4.0.3`",
+            "Updated YDP to version `v1.8.1`"
+          ]
+        },
+        {
+          "title": "✨ New Features & UI",
+          "items": [
+            "Added new plugin: Better Lyrics Tacet ^(1), Pitch Shift",
+            "Added new scroll type: GlassyFlow Turbo ^(2)",
+            "Player speed plugin now has an option to change pitch",
+            "New UI for the Play Together popup",
+            "New UI for the top bar icon row",
+            "Better Lyrics now has 2 engine options: New Engine (still in development) and Old Engine (default). Allows you to change the scroll animation.",
+            "Some performance improvements ^(2)"
+          ]
+        },
+        {
+          "title": "🐛 Bug Fixes",
+          "items": [
+            "Fixed nav bar have solid color. [#14](https://github.com/NanKillBro/glassy-music-nankill/issues/14) ^(3)",
+            "Fixed invisible arrow in Better Lyrics settings.",
+            "Fixed Toggling the Navigation plugin multiple times will spawn multiple controls. [#12](https://github.com/NanKillBro/glassy-music-nankill/issues/12)",
+            "Fixed Song/Video misaligned to the right ^(3)"
+          ]
+        },
+        {
+          "title": "📜 Other Changes",
+          "items": [
+            "Merge Theme no longer has a version.",
+            "Hovering over lyrics no longer makes them brighter, but scrolling still works.",
+            "Hovering at the bottom in fullscreen no longer makes the control bar appear; you now need to hover over the Better Lyrics Dock. ^(4)",
+            "\"Instrumental Only\" lyrics will now be hidden.",
+            "Moved font settings into the Better Lyrics plugin menu.",
+            "\"Fullscreen lyrics without fullscreen\" button now also shows up in the top bar row.",
+            "GlassyFlow no longer occasionally keeps past lyrics showing."
+          ]
+        }
+      ],
+      "footnotes": [
+        "**(1)** Tacet is still experimental. You can use it for crossfade only if you want, but for separating voices, it may or may not work and can cause performance issues or freeze the app. Currently, only Windows supports using the GPU to separate voices. On Linux, it may use the CPU since the GPU doesn't work for some reason.",
+        "**(2)** YTM recently changed something that made the app really laggy. This is my best attempt to improve performance against it, though some performance issues remain.",
+        "**(3)** YTM changed something that broke things, and this update fixes it.",
+        "**(4)** YouTube broke something, so I decided to turn the bug into a feature, lol."
+      ]
+    },
+    {
+      "version": "3.12.10-beta",
+      "tag": "beta",
+      "sections": [
+        {
+          "items": [
+            "Upstreamed to commit `1a84f1d`",
+            "Updated Better Lyrics to commit `8ec28ef`",
+            "Updated MERGE THEME from {{v23}} to {{v24}}",
+            "Added new fullscreen UI",
+            "Added new Better Lyrics dock",
+            "Fixed issue where the artwork frame was stretched",
+            "Fixed crossfade recently not working",
+            "Fixed unison dock too low"
+          ]
+        }
+      ]
+    },
+    {
+      "version": "3.12.9-beta",
+      "tag": "beta",
+      "sections": [
+        {
+          "items": [
+            "Upstreamed to commit `0c42c82`",
+            "Updated Better Lyrics to commit `fdd3848`",
+            "Updated Better Lyrics Shaders to commit `6b80f7f`",
+            "Updated MERGE THEME from {{v22}} to {{v23}}",
+            "New option that allows users to customize themes in Better Lyrics Settings",
+            "New option that allows users to disable the minimum window size",
+            "New settings UI for some plugins and components",
+            "New plugin: YouTubeDiscordPresence (XFG16)",
+            "Replaced the adblocker plugin with do-not-track",
+            "Fixed the Unison dock",
+            "Fixed some toasts looking different",
+            "Fixed the big button for some users with the Comments tab",
+            "Fixed the source dock overlapping issue",
+            "Fixed blurry icons (I guess)"
+          ]
+        }
+      ]
+    },
+    {
+      "version": "3.12.8-beta",
+      "tag": "beta",
+      "sections": [
+        {
+          "items": [
+            "Upstreamed to commit: `49130f8`",
+            "Updated Better Lyrics to commit `0b34557`",
+            "Updated MERGE THEME from {{v21}} to {{v22}}",
+            "New GlassyFlow v5",
+            "New Better Lyrics Settings UI",
+            "New Fonts and Size settings",
+            "New AM Lyrics effect",
+            "New redesign search box, user menu, settings menu",
+            "Fixed in-app-menu turn off by default on Linux",
+            "Fixed Better Lyrics export identity doesn't work",
+            "Fixed crossfade artwork on cover and backgroud only works sometime"
+          ]
+        }
+      ]
+    },
+    {
+      "version": "3.12.7-beta",
+      "tag": "beta",
+      "sections": [
+        {
+          "items": [
+            "Upstreamed to commit: `0b3dab6`",
+            "Updated Better Lyrics to `v2.3.0-canary 1`",
+            "Updated MERGE THEME from {{v20}} to {{v21}}",
+            "New share UI and toast UI",
+            "New Colors UI",
+            "New MacOS icons",
+            "New fullscreen lyrics without fullscreen",
+            "New Resync Lyrics button",
+            "New Crossfade animated artwork",
+            "Fixed text alignment on different languages",
+            "Fixed share menu and add to playlist menu doesn't have animation",
+            "Fixed crossfade artwork sometime not work or weird behavior"
+          ]
+        }
+      ]
+    },
+    {
+      "version": "3.12.6-beta",
+      "tag": "beta",
+      "sections": [
+        {
+          "items": [
+            "Upstreamed to commit: `6aa7cdb`",
+            "Updated Better Lyrics to commit: `baf075d`",
+            "Updated Better Lyrics Shaders to commit: `6ce176e`",
+            "Updated MERGE THEME from {{v19}} to {{v20}}",
+            "New tabs UI",
+            "Remove old scroll effect, new GlassyFlow v4",
+            "Fixed static lyrics not unblurring"
+          ]
+        }
+      ]
+    },
+    {
+      "version": "3.12.5-beta",
+      "tag": "beta",
+      "sections": [
+        {
+          "items": [
+            "Upstreamed to commit: `c583e90`",
+            "Updated MERGE THEME from {{v18}} to {{v19}}",
+            "Updated Better Lyrics to commit: `b8ca6de`",
+            "Added new fixed spring scroll effect (delay)",
+            "Discord RPC Github URL changed",
+            "Fixed some part don't have animation",
+            "Fixed weird crossfade img",
+            "Fixed library button not showing up for premium users"
+          ]
+        }
+      ]
+    },
+    {
+      "version": "3.12.4-beta",
+      "tag": "beta",
+      "sections": [
+        {
+          "items": [
+            "Upstreamed to commit: `e3d870a`",
+            "Updated MERGE THEME from {{v17}} to {{v18}}",
+            "Added AM spring scroll effect (with selectable options)",
+            "Redesigned the in-app menu",
+            "Added linear gradient styling to the top bar",
+            "More rounded corners across the UI",
+            "Fixed Discord RPC issue with 32-character limit",
+            "Updated README documentation"
+          ]
+        }
+      ]
+    },
+    {
+      "version": "3.12.3-beta",
+      "tag": "beta",
+      "sections": [
+        {
+          "items": [
+            "Upstreamed to commit: `3c67778`",
+            "Updated MERGE THEME from {{v16}} to {{v17}}",
+            "Major UI Update (MT)"
+          ]
+        }
+      ]
+    },
+    {
+      "version": "3.12.2-beta",
+      "tag": "beta",
+      "sections": [
+        {
+          "items": [
+            "Upstreamed to commit: `658b3da`",
+            "Updated Better Lyrics to `v2.2.0 stable`",
+            "Updated Better Lyrics Shaders to `v1.1.4`",
+            "Updated MERGE THEME from {{v15}} to {{v16}}",
+            "Minor improvements and optimizations 🛠️",
+            "Removed Low Performance Mode for BLS 🗑️"
+          ]
+        }
+      ]
+    },
+    {
+      "version": "3.12.1-beta",
+      "tag": "beta",
+      "sections": [
+        {
+          "items": [
+            "Based on commit: `f50025f`",
+            "Update Better Lyrics to `2.2.0.3-canary`",
+            "Update Better Lyric Shaders to `v1.1.3`",
+            "Update MERGE THEME from {{v14}} to {{v15}}",
+            "Add fade effect for main background (MT)",
+            "Add **animated artwork** (BLS)",
+            "Some performance fix and optimize (BL, U) 🚀"
+          ]
+        }
+      ]
+    },
+    {
+      "version": "3.12.0-beta",
+      "tag": "beta",
+      "sections": [
+        {
+          "items": [
+            "Based on commit: `1d72d12`",
+            "✨ **Rebrand the whole client**",
+            "Add new **NonStop plugin** 🎵",
+            "Add new **Adblock**",
+            "Add new **Better Lyrics Shaders**",
+            "Add Low Performance Mode (for BLS)",
+            "Add **Album Color Theme (Modded)**",
+            "Update MERGE THEME from {{V13}} to {{V14}}",
+            "Update Betterlyrics to `v2.2.0.2-canary`",
+            "Fixed some small bugs and optimize 🐛",
+            "Remove Update Check",
+            "Remove MERGE THEME dynamic background"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,545 @@
+import fs from 'fs';
+import path from 'path';
+
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  session,
+  webFrame,
+  type MenuItemConstructorOptions,
+} from 'electron';
+
+import * as config from '@/config';
+import { restart } from '@/providers/app-controls';
+import { openFontSettingsWindow } from '@/providers/font-settings';
+import { createPlugin } from '@/utils';
+
+import { settingsWindowThemeCss } from './settings-theme';
+import {
+  GLASSY_THEME_LOCK_ATTRIBUTE,
+  GLASSY_THEME_LOCK_KEY,
+  isGlassyMergeTheme,
+} from './theme';
+
+// ID này lấy từ manifest key bạn cung cấp, hoặc bạn xem log cũ (mjfeakl...)
+// Nếu build xong mở không lên thì check log xem ID thực tế là gì rồi thay vào đây
+const EXTENSION_ID = 'effdbpeggelllpfkjppbokhmmiinhlmg';
+
+// Where the settings UI lives inside the extension, if its manifest cannot be read.
+const FALLBACK_SETTINGS_PAGES = {
+  optionsPage: 'options/index.html',
+  popupPage: 'action/index.html',
+} as const;
+
+function extensionDir(): string {
+  const basePath = app.isPackaged
+    ? process.resourcesPath
+    : path.join(__dirname, '../../');
+  return path.join(basePath, 'extensions', 'bl-dev');
+}
+
+// Reads the settings page paths out of the extension's own manifest so an upstream
+// rename cannot silently break the menu item again. Falls back to the known-good
+// pair when the manifest is missing, unreadable, or does not declare the fields.
+function resolveSettingsPages(): {
+  optionsPage: string;
+  popupPage: string;
+} {
+  try {
+    const manifestPath = path.join(extensionDir(), 'manifest.json');
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as {
+      options_ui?: { page?: unknown };
+      action?: { default_popup?: unknown };
+    };
+
+    const page = manifest.options_ui?.page;
+    const popup = manifest.action?.default_popup;
+
+    return {
+      optionsPage:
+        typeof page === 'string' && page
+          ? page
+          : FALLBACK_SETTINGS_PAGES.optionsPage,
+      popupPage:
+        typeof popup === 'string' && popup
+          ? popup
+          : FALLBACK_SETTINGS_PAGES.popupPage,
+    };
+  } catch (err) {
+    console.error(
+      '[BetterLyrics] Could not read manifest for settings page:',
+      err,
+    );
+    return FALLBACK_SETTINGS_PAGES;
+  }
+}
+
+export default createPlugin({
+  name: () => 'Better Lyrics',
+  restartNeeded: false,
+  config: {
+    enabled: true,
+    enableV4Scroll: true,
+    // Super is the default: it folds overlapping spring waves into one
+    // compositor animation per line, so new lines can join mid-scroll without
+    // the old busy gate.
+    scrollingMode: 'glassyflow-super' as 'glassyflow-super' | 'smooth',
+    activeTheme: 'glassy-merge-theme',
+  },
+  // THÊM PHẦN NÀY: Tạo menu để mở cài đặt
+  menu: async ({ getConfig, setConfig, window, refresh }) => {
+    const pluginConfig = await getConfig();
+
+    const menuItems: MenuItemConstructorOptions[] = [
+      {
+        label: 'Open Settings',
+        click: () => {
+          // Create a temp preload script for the settings window
+          const preloadCode = `
+            const { contextBridge, ipcRenderer } = require('electron');
+            contextBridge.exposeInMainWorld('electronBL', {
+              getActiveTheme: () => ipcRenderer.invoke('bl-get-active-theme'),
+              setActiveTheme: (name) => ipcRenderer.invoke('bl-set-active-theme', name),
+            });
+          `;
+          const preloadPath = path.join(
+            app.getPath('temp'),
+            'bl-settings-preload.js',
+          );
+          fs.writeFileSync(preloadPath, preloadCode);
+
+          const settingsWin = new BrowserWindow({
+            width: 600,
+            height: 700,
+            autoHideMenuBar: true,
+            frame: false,
+            transparent: true,
+            show: false,
+            hasShadow: false,
+            backgroundColor: '#00000000',
+            webPreferences: {
+              nodeIntegration: false,
+              contextIsolation: true,
+              preload: preloadPath,
+            },
+          });
+
+          // Force canvas transparency for chrome-extension pages
+          settingsWin.setBackgroundColor('#00000000');
+
+          const { optionsPage, popupPage } = resolveSettingsPages();
+
+          settingsWin
+            .loadURL(`chrome-extension://${EXTENSION_ID}/${optionsPage}`)
+            .catch((err) => {
+              console.error('Cannot open settings page:', err);
+              settingsWin.loadURL(
+                `chrome-extension://${EXTENSION_ID}/${popupPage}`,
+              );
+            });
+
+          // Inject frameless window UI after the page loads
+          settingsWin.webContents.on('dom-ready', () => {
+            settingsWin.webContents
+              .executeJavaScript(`
+              (function() {
+                // --- Inject Styles ---
+                const style = document.createElement('style');
+                style.textContent = ${JSON.stringify(settingsWindowThemeCss())};
+                document.head.appendChild(style);
+
+                // --- Move original body children into wrapper ---
+                const wrapper = document.createElement('div');
+                wrapper.id = 'glassy-wrapper';
+
+                const titlebar = document.createElement('div');
+                titlebar.id = 'glassy-titlebar';
+                titlebar.innerHTML = \`
+                  <span id="glassy-titlebar-label">Better Lyrics Settings</span>
+                  <div id="glassy-close-btn">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+                    </svg>
+                  </div>
+                \`;
+
+                const contentArea = document.createElement('div');
+                contentArea.id = 'glassy-content';
+
+                // Move all existing body children into the content area
+                while (document.body.firstChild) {
+                  contentArea.appendChild(document.body.firstChild);
+                }
+
+                wrapper.appendChild(titlebar);
+                wrapper.appendChild(contentArea);
+
+                // Move modals and absolute elements out of the scrollable content area
+                // so they don't scroll with the content and position properly
+                const fixedElements = contentArea.querySelectorAll('.ui-modal');
+                fixedElements.forEach(el => wrapper.appendChild(el));
+
+                document.body.appendChild(wrapper);
+
+                // --- Close button handler ---
+                document.getElementById('glassy-close-btn').addEventListener('click', () => {
+                  if (wrapper.classList.contains('closing')) return;
+                  wrapper.classList.add('closing');
+                  setTimeout(() => {
+                    document.title = '__GLASSY_CLOSE__';
+                  }, 50);
+                });
+              })();
+            `)
+              .then(() => {
+                settingsWin.show();
+              })
+              .catch(console.error);
+          });
+
+          // Handle close animation at Electron level
+          settingsWin.webContents.on('page-title-updated', (event, title) => {
+            event.preventDefault();
+            if (title !== '__GLASSY_CLOSE__') return;
+            if (settingsWin.isDestroyed()) return;
+
+            setTimeout(() => {
+              if (settingsWin.isDestroyed()) return;
+              let opacity = 1;
+              const steps = 18;
+              const interval = 280 / steps;
+              const fadeTimer = setInterval(() => {
+                opacity -= 1 / steps;
+                if (opacity <= 0) {
+                  clearInterval(fadeTimer);
+                  if (!settingsWin.isDestroyed()) {
+                    settingsWin.destroy();
+                  }
+                } else if (!settingsWin.isDestroyed()) {
+                  settingsWin.setOpacity(Math.max(0, opacity));
+                } else {
+                  clearInterval(fadeTimer);
+                }
+              }, interval);
+            }, 120);
+          });
+        },
+      },
+      {
+        label: 'Change Fonts...',
+        click: () => {
+          openFontSettingsWindow(window);
+        },
+      },
+    ];
+
+    const savedScrolling = pluginConfig.scrollingMode as string | undefined;
+    const currentScrolling =
+      savedScrolling === 'smooth' ? 'smooth' : 'glassyflow-super';
+
+    // 'smooth' means "let the engine do its own scrolling" (its built-in WAAPI
+    // scroll) and injects no scroll script at all.
+    menuItems.push({
+      label: 'Scrolling',
+      submenu: [
+        {
+          label: 'Smooth Scrolling',
+          sublabel: "Engine's built-in scrolling (Lightweight & responsive)",
+          toolTip:
+            'Leaves line transitions to the lyrics engine itself — no scroll script is injected. The lightest option, and the most responsive.',
+          type: 'radio',
+          checked: currentScrolling === 'smooth',
+          click: async () => {
+            if (currentScrolling === 'smooth') return;
+            await setConfig({ scrollingMode: 'smooth' });
+            await refresh?.();
+            const result = await dialog.showMessageBox(window, {
+              type: 'info',
+              title: 'Scrolling Mode Changed',
+              message:
+                'Scrolling mode has been changed to Smooth Scrolling. The app needs to restart to apply the change.',
+              buttons: ['Restart Now', 'Later'],
+              defaultId: 0,
+              cancelId: 1,
+            });
+
+            if (result.response === 0) {
+              restart();
+            }
+          },
+        },
+        {
+          label: 'GlassyFlow Super',
+          sublabel: 'Overlapping spring waves, GPU-composited (Default)',
+          toolTip:
+            'Superposes overlapping spring scroll waves analytically into a single GPU-composited WAAPI animation per line. New lyric lines can join mid-scroll at any time without deferring, freezing, or artificial speedup.',
+          type: 'radio',
+          checked: currentScrolling === 'glassyflow-super',
+          click: async () => {
+            if (currentScrolling === 'glassyflow-super') return;
+            await setConfig({ scrollingMode: 'glassyflow-super' });
+            await refresh?.();
+            const result = await dialog.showMessageBox(window, {
+              type: 'info',
+              title: 'Scrolling Mode Changed',
+              message:
+                'Scrolling mode has been changed to GlassyFlow Super. The app needs to restart to apply the change.',
+              buttons: ['Restart Now', 'Later'],
+              defaultId: 0,
+              cancelId: 1,
+            });
+
+            if (result.response === 0) {
+              restart();
+            }
+          },
+        },
+      ],
+    });
+
+    return menuItems;
+  },
+  backend: {
+    async start({ getConfig, setConfig, window }) {
+      const pluginConfig = await getConfig();
+      const extensionPath = extensionDir();
+      const isGlassyTheme = isGlassyMergeTheme(pluginConfig.activeTheme);
+
+      console.log(
+        '[BetterLyrics] Active theme:',
+        pluginConfig.activeTheme || 'glassy-merge-theme (default)',
+      );
+
+      // --- Manage album-color-theme-modded and better-lyrics-shaders based on active theme ---
+      if (isGlassyTheme) {
+        config.plugins.setOptions(
+          'album-color-theme-modded',
+          { enabled: true },
+          [],
+        );
+        config.plugins.setOptions(
+          'better-lyrics-shaders',
+          { enabled: true },
+          [],
+        );
+        console.log(
+          '[BetterLyrics] Glassy theme active → album-color-theme-modded and better-lyrics-shaders enabled',
+        );
+      } else {
+        config.plugins.setOptions(
+          'album-color-theme-modded',
+          { enabled: false },
+          [],
+        );
+        console.log(
+          '[BetterLyrics] Non-Glassy theme active → album-color-theme-modded disabled',
+        );
+      }
+
+      console.log('Loading Better Lyrics from:', extensionPath);
+
+      session.defaultSession
+        .loadExtension(extensionPath)
+        .then((ext) => {
+          console.log('Better Lyrics loaded! ID:', ext.id);
+        })
+        .catch((err) => {
+          console.error('Failed to load Better Lyrics:', err);
+        });
+
+      // (The merge theme and scroll scripts have been moved to the preload script for instant execution without IPC delay)
+
+      // --- IPC handler for theme changes from BL settings UI ---
+      ipcMain.removeHandler('bl-set-active-theme');
+      ipcMain.handle(
+        'bl-set-active-theme',
+        async (_event, themeName: string) => {
+          const currentTheme =
+            (await getConfig()).activeTheme || 'glassy-merge-theme';
+          if (currentTheme === themeName) return { changed: false };
+
+          await setConfig({ activeTheme: themeName });
+          console.log(
+            `[BetterLyrics] Theme changed: ${currentTheme} → ${themeName}`,
+          );
+
+          // Show restart dialog
+          const result = await dialog.showMessageBox(window, {
+            type: 'info',
+            title: 'Theme Changed',
+            message:
+              'Theme has been changed. The app needs to restart to apply the new theme.',
+            buttons: ['Restart Now', 'Later'],
+            defaultId: 0,
+            cancelId: 1,
+          });
+
+          if (result.response === 0) {
+            restart();
+          }
+
+          return { changed: true, theme: themeName };
+        },
+      );
+
+      // --- IPC handler to get current theme ---
+      ipcMain.removeHandler('bl-get-active-theme');
+      ipcMain.handle('bl-get-active-theme', async () => {
+        const cfg = await getConfig();
+        return cfg.activeTheme || 'glassy-merge-theme';
+      });
+    },
+  },
+  preload: {
+    async start({ getConfig }) {
+      const pluginConfig = await getConfig();
+      const isGlassyTheme = isGlassyMergeTheme(pluginConfig.activeTheme);
+
+      // The shaders content script reads these to pin itself to default settings.
+      // Published on two channels because they fail in different ways: the DOM is
+      // shared by every world on the page but is not yet built this early, while
+      // localStorage is available immediately. Either one is enough.
+      // Both branches run so a flag left behind by a previous session on the
+      // glassy theme is cleared when the user switches away from it.
+      const publishThemeLock = () => {
+        try {
+          if (isGlassyTheme) {
+            localStorage.setItem(GLASSY_THEME_LOCK_KEY, '1');
+          } else {
+            localStorage.removeItem(GLASSY_THEME_LOCK_KEY);
+          }
+        } catch (err) {
+          console.error(
+            '[BetterLyrics Preload] Could not publish the theme lock flag:',
+            err,
+          );
+        }
+
+        const root = document.documentElement;
+        if (!root) return;
+        if (isGlassyTheme) {
+          root.setAttribute(GLASSY_THEME_LOCK_ATTRIBUTE, '1');
+        } else {
+          root.removeAttribute(GLASSY_THEME_LOCK_ATTRIBUTE);
+        }
+      };
+
+      publishThemeLock();
+      // YouTube Music replaces the document element during its own boot, which
+      // would drop the attribute set above.
+      window.addEventListener('DOMContentLoaded', publishThemeLock);
+
+      let basePath = path.join(__dirname, '../../');
+      if (!fs.existsSync(path.join(basePath, 'extensions', 'bl-dev'))) {
+        basePath = process.resourcesPath;
+      }
+
+      const blExtRoot = path.join(basePath, 'extensions', 'bl-dev');
+      const scriptsToInject: string[] = [];
+
+      // 1. Eagerly read theme files only if Glassy Merge Theme is active
+      if (isGlassyTheme) {
+        const mergeThemeFiles = ['mergetheme.js', 'fix.js'];
+        for (const fileName of mergeThemeFiles) {
+          try {
+            const jsPath = path.join(blExtRoot, fileName);
+            if (fs.existsSync(jsPath)) {
+              scriptsToInject.push(fs.readFileSync(jsPath, 'utf8'));
+            }
+          } catch (err) {
+            console.error(
+              `[BetterLyrics Preload] Failed to read ${fileName}:`,
+              err,
+            );
+          }
+        }
+      }
+
+      // 2. Which scroll script to inject, for ANY theme. 'smooth' means the
+      // engine handles its own scrolling, so nothing is injected.
+      const scrollScripts: Record<string, string | null> = {
+        'glassyflow-super': 'glassyflow-super.js',
+        'smooth': null,
+      };
+      const rawScrollMode =
+        (pluginConfig.scrollingMode as string | undefined) ??
+        'glassyflow-super';
+      const scrollMode =
+        rawScrollMode === 'glassyflow' || rawScrollMode === 'glassyflow-turbo'
+          ? 'glassyflow-super'
+          : rawScrollMode;
+      // An unknown value (config written by a newer build, then downgraded)
+      // falls back to Super rather than silently disabling scrolling.
+      const scrollScript =
+        scrollMode in scrollScripts
+          ? scrollScripts[scrollMode]
+          : 'glassyflow-super.js';
+
+      const GLASSYFLOW_ENABLED_ATTR = 'data-glassyflow-enabled';
+      const usesGlassyFlowScroll =
+        pluginConfig.enableV4Scroll !== false && Boolean(scrollScript);
+      const applyGlassyFlowScrollVars = (): void => {
+        const root = document.documentElement;
+        if (!root) return;
+        if (usesGlassyFlowScroll) {
+          root.setAttribute(GLASSYFLOW_ENABLED_ATTR, 'true');
+          root.style.setProperty('--blyrics-animate-scroll', '0', 'important');
+          root.style.setProperty(
+            '--blyrics-lyric-scroll-duration',
+            '0ms',
+            'important',
+          );
+        } else {
+          root.removeAttribute(GLASSYFLOW_ENABLED_ATTR);
+        }
+      };
+
+      // Mark GlassyFlow scroll ownership on <html> immediately and after
+      // DOMContentLoaded (YTM can replace documentElement during boot). Unlike
+      // --blyrics-animate-scroll (which GlassyFlow removes on resize/no-sync),
+      // this attribute stays set so the lyrics engine keeps smoothScroll=false.
+      applyGlassyFlowScrollVars();
+      window.addEventListener('DOMContentLoaded', applyGlassyFlowScrollVars, {
+        once: true,
+      });
+
+      if (pluginConfig.enableV4Scroll !== false && scrollScript) {
+        try {
+          const jsPath = path.join(blExtRoot, scrollScript);
+          if (fs.existsSync(jsPath)) {
+            scriptsToInject.push(fs.readFileSync(jsPath, 'utf8'));
+          }
+        } catch (err) {
+          console.error(
+            `[BetterLyrics Preload] Failed to read ${scrollScript}:`,
+            err,
+          );
+        }
+      }
+
+      // 3. Inject natively via webFrame instantly upon DOMContentLoaded
+      if (scriptsToInject.length > 0) {
+        window.addEventListener('DOMContentLoaded', async () => {
+          for (const scriptCode of scriptsToInject) {
+            try {
+              await webFrame.executeJavaScript(scriptCode);
+            } catch (err) {
+              console.error(
+                '[BetterLyrics Preload] Failed to execute injected script via webFrame:',
+                err,
+              );
+            }
+          }
+          console.log(
+            '[BetterLyrics Preload] Successfully injected scripts securely via webFrame.',
+          );
+          if (usesGlassyFlowScroll) {
+            window.dispatchEvent(new CustomEvent('blyrics-glassyflow-ready'));
+          }
+        });
+      }
+    },
+  },
+});

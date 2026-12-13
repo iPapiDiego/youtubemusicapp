@@ -1,0 +1,128 @@
+import { dialog } from 'electron';
+import { render } from 'solid-js/web';
+
+import { t } from '@/i18n';
+import { createPlugin } from '@/utils';
+
+import { QualitySettingButton } from './templates/quality-setting-button';
+
+import type { MusicPlayer } from '@/types/music-player';
+
+export default createPlugin({
+  name: () => t('plugins.quality-changer.name'),
+  description: () => t('plugins.quality-changer.description'),
+  restartNeeded: false,
+  config: {
+    enabled: true,
+  },
+
+  backend({ ipc, window }) {
+    ipc.handle(
+      'peard:quality-changer',
+      async (qualityLabels: string[], currentIndex: number) =>
+        await dialog.showMessageBox(window, {
+          type: 'question',
+          buttons: qualityLabels,
+          defaultId: currentIndex,
+          title: t(
+            'plugins.quality-changer.backend.dialog.quality-changer.title',
+          ),
+          message: t(
+            'plugins.quality-changer.backend.dialog.quality-changer.message',
+          ),
+          detail: t(
+            'plugins.quality-changer.backend.dialog.quality-changer.detail',
+            {
+              quality: qualityLabels[currentIndex],
+            },
+          ),
+          cancelId: -1,
+        }),
+    );
+  },
+
+  renderer: {
+    qualitySettingsButtonContainer: document.createElement('div'),
+    mountRetryTimer: null as number | null,
+    disposeButton: null as (() => void) | null,
+    onPlayerApiReady(api: MusicPlayer, context) {
+      const chooseQuality = async (e: MouseEvent) => {
+        e.stopPropagation();
+
+        const qualityLevels = api.getAvailableQualityLevels();
+
+        const currentIndex = qualityLevels.indexOf(api.getPlaybackQuality());
+
+        const quality = (await context.ipc.invoke(
+          'peard:quality-changer',
+          api.getAvailableQualityLabels(),
+          currentIndex,
+        )) as {
+          response: number;
+        };
+
+        if (quality.response === -1) {
+          return;
+        }
+
+        const newQuality = qualityLevels[quality.response];
+        api.setPlaybackQualityRange(newQuality);
+        api.setPlaybackQuality(newQuality);
+      };
+
+      this.disposeButton?.();
+      this.qualitySettingsButtonContainer.replaceChildren();
+      this.disposeButton = render(
+        () => (
+          <QualitySettingButton
+            label={t(
+              'plugins.quality-changer.renderer.quality-settings-button.label',
+            )}
+            onClick={chooseQuality}
+          />
+        ),
+        this.qualitySettingsButtonContainer,
+      );
+
+      if (this.mountRetryTimer !== null) {
+        window.clearTimeout(this.mountRetryTimer);
+        this.mountRetryTimer = null;
+      }
+
+      const maxAttempts = 15;
+      const retryDelayMs = 300;
+      const setup = (attempt = 1) => {
+        const target = document.querySelector(
+          '.top-row-buttons.ytmusic-player',
+        );
+        if (target) {
+          target.prepend(this.qualitySettingsButtonContainer);
+          this.mountRetryTimer = null;
+          return;
+        }
+        if (attempt < maxAttempts) {
+          this.mountRetryTimer = window.setTimeout(
+            () => setup(attempt + 1),
+            retryDelayMs,
+          );
+          return;
+        }
+        this.mountRetryTimer = null;
+        console.error(
+          `[YTMusic] Plugin "quality-changer" failed to find .top-row-buttons.ytmusic-player after ${maxAttempts} attempts`,
+        );
+      };
+
+      setup();
+    },
+    stop() {
+      if (this.mountRetryTimer !== null) {
+        window.clearTimeout(this.mountRetryTimer);
+        this.mountRetryTimer = null;
+      }
+      this.disposeButton?.();
+      this.disposeButton = null;
+      this.qualitySettingsButtonContainer.remove();
+    },
+  },
+});
