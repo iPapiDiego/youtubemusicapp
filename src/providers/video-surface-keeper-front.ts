@@ -93,6 +93,7 @@ export function setupVideoSurfaceKeeper(): void {
 
   const syncDetachedAttribute = (): void => {
     const detached = hostHidden || detachedByStall;
+    document.documentElement?.toggleAttribute('data-host-hidden', hostHidden);
     if (detached) {
       document.documentElement?.setAttribute(
         VIDEO_SURFACE_DETACHED_ATTR,

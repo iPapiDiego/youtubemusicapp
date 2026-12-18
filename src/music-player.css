@@ -95,6 +95,16 @@ html[data-video-surface-detached='true'] #song-video video:not(#bls-video) {
   visibility: hidden !important;
 }
 
+/* Freeze CSS animations only while the host window is hidden. */
+html[data-host-hidden],
+html[data-host-hidden]::before,
+html[data-host-hidden]::after,
+html[data-host-hidden] *,
+html[data-host-hidden] *::before,
+html[data-host-hidden] *::after {
+  animation-play-state: paused !important;
+}
+
 /* Shown in the main window while the separate lyrics window mirrors the lyrics tab. */
 .blfw-duplicate-lyrics-notice {
   position: fixed;
