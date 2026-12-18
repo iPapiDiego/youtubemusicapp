@@ -28,3 +28,7 @@ build_log.txt
 
 .kilo
 .perf
+.commandcode/
+.pipeline/
+test-results/
+extensions/nt/
