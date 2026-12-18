@@ -4,7 +4,16 @@ import { type BrowserWindow, nativeImage, net } from 'electron';
 import * as config from '@/config';
 import { ipcMain } from '@/security/main-ipc';
 
+import { createDebouncedUrlSaver } from './song-url-saver';
+
 import type { GetPlayerResponse } from '@/types/get-player-response';
+
+const songUrlSaver = createDebouncedUrlSaver({
+  write: (url) => config.set('url', url),
+});
+
+/** Persists the last song URL immediately, used when the app is quitting. */
+export const flushSongUrl = () => songUrlSaver.flush();
 
 export enum MediaType {
   /**
@@ -106,8 +115,9 @@ const handleData = async (
     if (microformat.pageOwnerDetails?.externalChannelId) {
       songInfo.artistUrl = `https://music.\u0079\u006f\u0075\u0074\u0075\u0062\u0065.com/channel/${microformat.pageOwnerDetails.externalChannelId}`;
     }
-    // Used for options.resumeOnStart
-    config.set('url', microformat.urlCanonical);
+    // Used for options.resumeOnStart; persisted with debounce (see
+    // song-url-saver) and flushed on quit so it is not a store write per song.
+    songUrlSaver.schedule(microformat.urlCanonical);
     songInfo.alternativeTitle = microformat.linkAlternates.find(
       (link) => link.title,
     )?.title;

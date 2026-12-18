@@ -55,7 +55,7 @@ import {
   handleProtocol,
   setupProtocolHandler,
 } from '@/providers/protocol-handler';
-import { setupSongInfo } from '@/providers/song-info';
+import { flushSongUrl, setupSongInfo } from '@/providers/song-info';
 import {
   closeSplashWindow,
   createSplashWindow,
@@ -890,7 +890,10 @@ app.whenReady().then(async () => {
     createSplashWindow(icon);
   }
 
-  app.on('before-quit', () => closeSplashWindow());
+  app.on('before-quit', () => {
+    closeSplashWindow();
+    flushSongUrl();
+  });
 
   // Nothing in this app has ever stated whether the GPU was actually being used,
   // which is how a run on Chromium's software renderer passed for a working GPU
