@@ -983,7 +983,8 @@
             "disabled": "Desactivado",
             "native": "Alternador nativo"
           }
-        }
+        },
+        "no-video": "No mostrar nunca videoclips (solo canción y carátula)"
       },
       "name": "Alternador de vídeo",
       "templates": {

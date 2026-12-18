@@ -7,8 +7,20 @@ import { moveVolumeHud as preciseVolumeMoveVolumeHud } from '@/plugins/precise-v
 import { type ThumbnailElement } from '@/types/get-player-response';
 import { createPlugin } from '@/utils';
 
+import { artworkCandidates, loadArtwork } from './artwork';
 import buttonSwitcherStyle from './button-switcher.css?inline';
 import forceHideStyle from './force-hide.css?inline';
+import {
+  effectiveMode,
+  isNoVideo,
+  needsQualityChange,
+  NO_VIDEO_ATTR,
+  NO_VIDEO_BODY_CLASS,
+  pickLowestQuality,
+  planNoVideo,
+  snapshotAvToggle,
+} from './no-video';
+import noVideoStyle from './no-video.css?inline';
 import { VideoSwitchButton } from './templates/video-switch-button';
 
 export type VideoTogglePluginConfig = {
@@ -17,6 +29,8 @@ export type VideoTogglePluginConfig = {
   mode: 'custom' | 'native' | 'disabled';
   forceHide: boolean;
   align: 'left' | 'middle' | 'right';
+  /** Never show the video clip: song mode / cover art only (default). */
+  noVideo: boolean;
 };
 
 export default createPlugin({
@@ -24,17 +38,26 @@ export default createPlugin({
   description: () => t('plugins.video-toggle.description'),
   restartNeeded: true,
   config: {
-    enabled: false,
-    hideVideo: false,
+    enabled: true,
+    hideVideo: true,
     mode: 'custom',
     forceHide: false,
     align: 'left',
+    noVideo: true,
   } as VideoTogglePluginConfig,
-  stylesheets: [buttonSwitcherStyle, forceHideStyle],
+  stylesheets: [buttonSwitcherStyle, forceHideStyle, noVideoStyle],
   menu: async ({ getConfig, setConfig }): Promise<MenuTemplate> => {
     const config = await getConfig();
 
     return [
+      {
+        label: t('plugins.video-toggle.menu.no-video'),
+        type: 'checkbox',
+        checked: config.noVideo,
+        click(item) {
+          setConfig({ noVideo: item.checked });
+        },
+      },
       {
         label: t('plugins.video-toggle.menu.mode.label'),
         submenu: [
@@ -107,10 +130,15 @@ export default createPlugin({
   renderer: {
     config: null as VideoTogglePluginConfig | null,
     applyStyleClass: (config: VideoTogglePluginConfig) => {
+      document.body.classList.toggle(NO_VIDEO_BODY_CLASS, isNoVideo(config));
+      document.documentElement.toggleAttribute(
+        NO_VIDEO_ATTR,
+        isNoVideo(config),
+      );
       if (config.forceHide) {
         document.body.classList.add('video-toggle-force-hide');
         document.body.classList.remove('video-toggle-custom-mode');
-      } else if (!config.mode || config.mode === 'custom') {
+      } else if (effectiveMode(config) === 'custom') {
         document.body.classList.add('video-toggle-custom-mode');
         document.body.classList.remove('video-toggle-force-hide');
       }
@@ -123,7 +151,7 @@ export default createPlugin({
         return;
       }
 
-      switch (config.mode) {
+      switch (effectiveMode(config)) {
         case 'native': {
           document
             .querySelector('ytmusic-player-page')
@@ -198,16 +226,16 @@ export default createPlugin({
         }
       };
 
-      const setVideoState = (showVideo: boolean) => {
-        if (this.config) {
+      const setVideoState = (showVideo: boolean, persist = true) => {
+        if (persist && this.config) {
           this.config.hideVideo = !showVideo;
+          window.mainConfig.plugins.setOptions('video-toggle', this.config);
         }
-        window.mainConfig.plugins.setOptions('video-toggle', this.config);
 
         const checkbox = document.querySelector<HTMLInputElement>(
           '.video-switch-button-checkbox',
         ); // custom mode
-        if (checkbox) checkbox.checked = !this.config?.hideVideo;
+        if (checkbox) checkbox.checked = showVideo;
 
         if (player) {
           player.style.margin = showVideo ? '' : 'auto 0px';
@@ -232,7 +260,101 @@ export default createPlugin({
         }
       };
 
+      // --- No video clip mode (phases A and B) ---------------------------
+      const SETTLE_DELAYS_MS = [0, 800, 2500];
+      let noVideoTimers: number[] = [];
+      let noVideoTrackId: string | undefined;
+      let songClickedFor: string | undefined;
+      let lowQualityApplied = false;
+
+      const clearNoVideoTimers = () => {
+        for (const timer of noVideoTimers) window.clearTimeout(timer);
+        noVideoTimers = [];
+      };
+
+      const restoreAutoQuality = () => {
+        if (!lowQualityApplied) return;
+        lowQualityApplied = false;
+        try {
+          api.setPlaybackQualityRange('auto');
+        } catch {
+          // The player may be gone; nothing to restore.
+        }
+      };
+
+      const runNoVideoStep = (videoId: string, settled: boolean) => {
+        if (noVideoTrackId !== videoId || !isNoVideo(this.config)) return;
+
+        const details = api.getPlayerResponse()?.videoDetails;
+        const plan = planNoVideo(
+          this.config!,
+          {
+            musicVideoType: details?.musicVideoType,
+            isLive: Boolean(details?.isLiveContent),
+            isAd: document.querySelector('.ad-showing') !== null,
+          },
+          snapshotAvToggle(document.querySelector('ytmusic-av-toggle')),
+          songClickedFor === videoId,
+          settled,
+        );
+
+        if (plan.clickSong) {
+          const button = document.querySelector<HTMLElement>(
+            'ytmusic-av-toggle .song-button',
+          );
+          if (button) {
+            songClickedFor = videoId; // at most one click per track: no loops
+            button.click();
+          }
+        }
+
+        if (plan.lowQuality) {
+          const target = pickLowestQuality(api.getAvailableQualityLevels());
+          if (needsQualityChange(api.getPlaybackQuality(), target)) {
+            api.setPlaybackQualityRange(target!);
+            lowQualityApplied = true;
+          }
+        }
+      };
+
+      let artworkGeneration = 0;
+      const updateNoVideoArtwork = (videoId: string) => {
+        const generation = ++artworkGeneration;
+        const thumbnails = api.getPlayerResponse()?.videoDetails?.thumbnail?.thumbnails ?? [];
+        void loadArtwork(artworkCandidates(thumbnails)).then((url) => {
+          if (!url || generation !== artworkGeneration || !isNoVideo(this.config) ||
+              api.getPlayerResponse()?.videoDetails?.videoId !== videoId) return;
+          const image = document.querySelector<HTMLImageElement>('#song-image #img');
+          if (image) image.src = url;
+        });
+      };
+
+      const enforceNoVideo = () => {
+        clearNoVideoTimers();
+        setVideoState(false, false);
+        setShowButton(false);
+        moveVolumeHud(false);
+
+        const videoId = api.getPlayerResponse()?.videoDetails?.videoId;
+        if (!videoId) return;
+        noVideoTrackId = videoId;
+        updateNoVideoArtwork(videoId);
+        SETTLE_DELAYS_MS.forEach((delay, index) => {
+          noVideoTimers.push(
+            window.setTimeout(
+              () => runNoVideoStep(videoId, index === SETTLE_DELAYS_MS.length - 1),
+              delay,
+            ),
+          );
+        });
+      };
+
       const videoStarted = () => {
+        if (isNoVideo(this.config)) {
+          enforceNoVideo();
+          return;
+        }
+
         const videoDetails = api.getPlayerResponse()?.videoDetails;
         if (!videoDetails) return;
 
@@ -311,14 +433,20 @@ export default createPlugin({
         );
       };
 
-      if (config.mode !== 'native' && config.mode != 'disabled') {
+      this.onNoVideoDisabled = () => {
+        artworkGeneration++;
+        clearNoVideoTimers();
+        restoreAutoQuality();
+      };
+
+      if (effectiveMode(config) === 'custom') {
         setTimeout(() => {
           const playerSelector =
             document.querySelector<HTMLVideoElement>('#player');
           if (!playerSelector) return;
 
           playerSelector.prepend(switchButtonContainer);
-          setVideoState(!config.hideVideo);
+          setVideoState(!isNoVideo(config) && !config.hideVideo, false);
           forcePlaybackMode();
           if (video) {
             video.style.height = 'auto';
@@ -345,9 +473,12 @@ export default createPlugin({
         }, 0);
       }
     },
+    onNoVideoDisabled: null as (() => void) | null,
     onConfigChange(newConfig) {
+      const wasNoVideo = isNoVideo(this.config);
       this.config = newConfig;
       this.applyStyleClass(newConfig);
+      if (wasNoVideo && !isNoVideo(newConfig)) this.onNoVideoDisabled?.();
     },
   },
 });

@@ -4,6 +4,7 @@ import { blockers } from '@/plugins/do-not-track/types';
 import { DefaultPresetList, type Preset } from '@/plugins/downloader/types';
 
 import { defaultConfig as defaults } from './defaults';
+import { applyNoVideoMigration } from './no-video-migration';
 
 import type { TrackerBlockerConfig } from '@/plugins/do-not-track';
 
@@ -335,3 +336,6 @@ export const store = new Store({
   clearInvalidConfig: false,
   migrations,
 });
+
+// One-time, version-independent: "no video clip" mode for existing profiles.
+applyNoVideoMigration(store);

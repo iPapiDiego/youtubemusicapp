@@ -1174,7 +1174,8 @@
             "disabled": "Disabled",
             "native": "Native toggle"
           }
-        }
+        },
+        "no-video": "Never show video clips (song and cover art only)"
       },
       "name": "Video Toggle",
       "templates": {

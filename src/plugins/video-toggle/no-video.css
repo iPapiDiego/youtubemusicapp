@@ -1,0 +1,16 @@
+/*
+ * No video clip mode: always show the cover art. Pure CSS so it survives
+ * YouTube Music re-applying inline styles and shows no flash on track change.
+ * The <video> element itself is never touched.
+ */
+.video-toggle-no-video #song-video.ytmusic-player {
+  display: none !important;
+}
+
+.video-toggle-no-video #song-image {
+  display: block !important;
+}
+
+.video-toggle-no-video #ytmd-video-toggle-switch-button-container {
+  display: none !important;
+}
