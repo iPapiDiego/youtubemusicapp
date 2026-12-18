@@ -1,3 +1,4 @@
+import { toDecodableBuffer } from './decode-buffer';
 import { createFadeScale, VolumeFader, type VolumeControllable } from './fader';
 
 import type { CrossfadeAudioGraph } from './audio-graph';
@@ -424,9 +425,11 @@ export class Type2Engine {
       )) as Uint8Array | null;
       if (!bytes || token !== this.decodeToken) return null;
 
-      // decodeAudioData detaches its input, so hand it a private copy
+      // decodeAudioData detaches its input. The IPC payload is already a copy
+      // owned by this renderer and is not read afterwards, so it is handed
+      // over without a second copy unless it is only part of its buffer.
       const decoder = new OfflineAudioContext(2, 1, context.sampleRate);
-      const full = await decoder.decodeAudioData(bytes.slice().buffer);
+      const full = await decoder.decodeAudioData(toDecodableBuffer(bytes));
       if (token !== this.decodeToken) return null;
 
       const slice = (from: number, to: number) => {
