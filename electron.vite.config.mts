@@ -136,8 +136,7 @@ export default defineConfig(({ mode }) => {
     build: {
       lib: {
         entry: 'src/index.html',
-        formats: ['iife'],
-        name: 'renderer',
+        formats: ['es'],
       },
       outDir: 'dist/renderer',
       rolldownOptions: {
