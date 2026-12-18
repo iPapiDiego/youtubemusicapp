@@ -1,6 +1,7 @@
 // This is used for to control the songs
-import { type BrowserWindow, ipcMain } from 'electron';
+import { type BrowserWindow } from 'electron';
 
+import { ipcMain } from '@/security/main-ipc';
 import { LikeType } from '@/types/datahost-get-state';
 
 // see protocol-handler.ts

@@ -16,9 +16,10 @@ import {
   session,
   shell,
   dialog,
-  ipcMain,
+  ipcMain as electronIpcMain,
   protocol,
   type BrowserWindowConstructorOptions,
+  type WebContents,
 } from 'electron';
 import electronDebug from 'electron-debug';
 import is from 'electron-is';
@@ -62,6 +63,16 @@ import {
   isSplashWindow,
   setSplashStatus,
 } from '@/providers/splash';
+import {
+  ipcMain,
+  trustLocalDocumentIpc,
+  trustMainWindowIpc,
+} from '@/security/main-ipc';
+import {
+  classifyWindowOpen,
+  decidePermission,
+  isAllowedMainNavigation,
+} from '@/security/policy';
 import { setUpTray } from '@/tray';
 import { LoggerPrefix } from '@/utils';
 import { isTesting } from '@/utils/testing';
@@ -222,20 +233,38 @@ ipcMain.handle('peard:get-main-plugin-names', async () =>
 
 const warnedOrphanPluginIds = new Set<string>();
 
+const privatePluginConfigs = new Set([
+  'api-server',
+  'scrobbler',
+  'lastfm',
+  'listenbrainz',
+  'auth-proxy-adapter',
+]);
+
 const initHook = async (win: BrowserWindow) => {
   const allPluginStubs = await allPlugins();
 
+  const canAccessPluginConfig = (id: unknown): id is string =>
+    typeof id === 'string' &&
+    Object.hasOwn(allPluginStubs, id) &&
+    !privatePluginConfigs.has(id);
+
   ipcMain.handle(
     'peard:get-config',
-    (_, id: string) =>
-      deepmerge(
-        allPluginStubs[id].config ?? { enabled: false },
-        config.get(`plugins.${id}`) ?? {},
-      ) as PluginConfig,
+    (_, id: unknown) =>
+      canAccessPluginConfig(id)
+        ? deepmerge(
+            allPluginStubs[id].config ?? { enabled: false },
+            config.get(`plugins.${id}`) ?? {},
+          ) as PluginConfig
+        : undefined,
   );
-  ipcMain.handle('peard:set-config', (_, name: string, obj: object) =>
-    config.setPartial(`plugins.${name}`, obj, allPluginStubs[name].config),
-  );
+  ipcMain.handle('peard:set-config', (_, id: unknown, obj: object) => {
+    if (!canAccessPluginConfig(id)) {
+      throw new Error('Unavailable renderer plugin configuration');
+    }
+    config.setPartial(`plugins.${id}`, obj, allPluginStubs[id].config);
+  });
 
   config.watch((newValue, oldValue) => {
     const newPluginConfigList = (newValue?.plugins ?? {}) as Record<
@@ -269,11 +298,11 @@ const initHook = async (win: BrowserWindow) => {
         if (config.enabled !== oldConfig?.enabled) {
           if (config.enabled) {
             win.webContents.send('plugin:enable', id);
-            ipcMain.emit('plugin:enable', id);
+            electronIpcMain.emit('plugin:enable', id);
             forceLoadMainPlugin(id, win);
           } else {
             win.webContents.send('plugin:unload', id);
-            ipcMain.emit('plugin:unload', id);
+            electronIpcMain.emit('plugin:unload', id);
             forceUnloadMainPlugin(id, win);
           }
 
@@ -292,7 +321,9 @@ const initHook = async (win: BrowserWindow) => {
           }
         }
 
-        win.webContents.send('config-changed', id, config);
+        if (canAccessPluginConfig(id)) {
+          win.webContents.send('config-changed', id, config);
+        }
       }
     });
   });
@@ -445,23 +476,80 @@ async function createMainWindow() {
 
   const win = new BrowserWindow(electronWindowSettings);
 
-  win.webContents.setWindowOpenHandler(({ url, frameName }) => {
-    if (url !== 'about:blank' || frameName !== 'blyrics-pip') {
-      return { action: 'allow' };
-    }
+  trustMainWindowIpc(win.webContents);
+  trustLocalDocumentIpc(
+    win.webContents,
+    url.pathToFileURL(ErrorHtmlAsset).href,
+    ['peard:reload'],
+  );
 
-    return {
-      action: 'allow',
-      overrideBrowserWindowOptions: {
-        frame: false,
-        webPreferences: {
-          sandbox: electronWindowSettings.webPreferences?.sandbox ?? true,
-          nodeIntegration: false,
-          contextIsolation: true,
+  const openExternal = (targetUrl: string) => {
+    shell.openExternal(targetUrl).catch(() => {
+      console.warn('[Navigation] Could not open external URL');
+    });
+  };
+
+  const ownExtensionIds = () => {
+    const basePath = app.isPackaged
+      ? process.resourcesPath
+      : path.join(__dirname, '../../');
+    const ownPaths = new Set(
+      ['bl-dev', 'bls'].map((name) =>
+        path.resolve(basePath, 'extensions', name),
+      ),
+    );
+    return new Set(
+      session.defaultSession
+        .getAllExtensions()
+        .filter((extension) => ownPaths.has(path.resolve(extension.path)))
+        .map((extension) => extension.id),
+    );
+  };
+
+  const checkNavigation = (event: { url: string; preventDefault: () => void }) => {
+    const ids = ownExtensionIds();
+    if (isAllowedMainNavigation(event.url, ids)) return true;
+    event.preventDefault();
+    if (classifyWindowOpen(event.url, '', ids) === 'external') {
+      openExternal(event.url);
+    }
+    return false;
+  };
+
+  const guardNavigation = (contents: WebContents, main = false) => {
+    contents.setWindowOpenHandler(({ url, frameName }) => {
+      const decision = classifyWindowOpen(url, frameName, ownExtensionIds());
+      if (decision === 'external') openExternal(url);
+      if (decision === 'external' || decision === 'deny') {
+        return { action: 'deny' };
+      }
+      if (decision === 'allow-internal') return { action: 'allow' };
+
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          frame: false,
+          webPreferences: {
+            sandbox: electronWindowSettings.webPreferences?.sandbox ?? true,
+            nodeIntegration: false,
+            contextIsolation: true,
+          },
         },
-      },
-    };
-  });
+      };
+    });
+    contents.on('will-navigate', checkNavigation);
+    // The main window has an additional region-specific redirect workaround.
+    if (!main) {
+      contents.on('will-redirect', (event) => {
+        // Ignore iframe redirects so embedded content cannot open browser tabs.
+        if (event.isMainFrame) checkNavigation(event);
+      });
+    }
+    contents.on('did-create-window', (child) =>
+      guardNavigation(child.webContents),
+    );
+  };
+  guardNavigation(win.webContents, true);
 
   trackPictureInPictureWindow(win);
 
@@ -517,9 +605,11 @@ async function createMainWindow() {
     win.setAlwaysOnTop(true);
   }
 
-  const urlToLoad = config.get('options.resumeOnStart')
-    ? config.get('url')
-    : config.defaultConfig.url;
+  const savedUrl = config.get('url');
+  const urlToLoad =
+    config.get('options.resumeOnStart') && isAllowedMainNavigation(savedUrl)
+      ? savedUrl
+      : config.defaultConfig.url;
   win.on('closed', onClosed);
 
   win.on('move', () => {
@@ -620,6 +710,7 @@ async function createMainWindow() {
     }
   });
   win.webContents.on('will-redirect', (event) => {
+    if (!event.isMainFrame || !checkNavigation(event)) return;
     const url = URL.parse(event.url);
 
     // Workarounds for regions where YTM is restricted
@@ -768,6 +859,20 @@ const getDefaultLocale = (locale: string) =>
   availableLanguages.includes(locale) ? locale : null;
 
 app.whenReady().then(async () => {
+  const checkPermission = (permission: string, requestingUrl: string) => {
+    const allowed = decidePermission(permission, requestingUrl);
+    if (!allowed) console.warn('[Permissions] Denied', permission);
+    return allowed;
+  };
+  session.defaultSession.setPermissionRequestHandler(
+    (_, permission, callback, details) => {
+      callback(checkPermission(permission, details.requestingUrl));
+    },
+  );
+  session.defaultSession.setPermissionCheckHandler((_, permission, origin) =>
+    checkPermission(permission, origin),
+  );
+
   blockWebAnimationsPolyfill();
 
   // First, before anything else in here: the earliest moment a window can exist

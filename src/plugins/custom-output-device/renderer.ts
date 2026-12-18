@@ -7,6 +7,7 @@ import type { MusicPlayer } from '@/types/music-player';
 const updateDeviceList = async (
   context: RendererContext<CustomOutputPluginConfig>,
 ) => {
+  const options = await context.getConfig();
   const newDevices: Record<string, string> = {};
   const devices = await navigator.mediaDevices
     .enumerateDevices()
@@ -14,9 +15,12 @@ const updateDeviceList = async (
       devices.filter((device) => device.kind === 'audiooutput'),
     );
   for (const device of devices) {
-    newDevices[device.deviceId] = device.label;
+    if (!device.deviceId) continue;
+    const label = device.label || options.devices?.[device.deviceId];
+    if (label || device.deviceId === 'default') {
+      newDevices[device.deviceId] = label || 'Default';
+    }
   }
-  const options = await context.getConfig();
   options.devices = newDevices;
   context.setConfig(options);
 };
@@ -31,7 +35,11 @@ const updateSinkId = async (
   if (!('setSinkId' in audioContext)) return;
 
   if (typeof audioContext.setSinkId === 'function') {
-    await audioContext.setSinkId(sinkId);
+    try {
+      await audioContext.setSinkId(sinkId);
+    } catch {
+      console.warn('[Custom Output Device] Saved audio output is unavailable');
+    }
   }
 };
 
@@ -50,7 +58,6 @@ export const renderer = createRenderer<
 
   async onPlayerApiReady(_: MusicPlayer, context) {
     this.options = await context.getConfig();
-    await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
     navigator.mediaDevices.ondevicechange = async () =>
       await updateDeviceList(context);
 

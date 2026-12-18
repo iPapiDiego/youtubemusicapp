@@ -2,13 +2,13 @@ import {
   BrowserWindow,
   Menu,
   type MenuItem,
-  ipcMain,
   nativeImage,
   type WebContents,
 } from 'electron';
 import { register } from 'electron-localshortcut';
 
 import { minimizeMainWindow } from '@/providers/main-window-visibility';
+import { ipcMain } from '@/security/main-ipc';
 
 import type { InAppMenuConfig } from './constants';
 import type { BackendContext } from '@/types/contexts';

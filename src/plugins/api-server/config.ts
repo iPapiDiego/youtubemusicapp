@@ -1,3 +1,5 @@
+import { generateApiSecret } from '@/security/policy';
+
 export enum AuthStrategy {
   AUTH_AT_FIRST = 'AUTH_AT_FIRST',
   NONE = 'NONE',
@@ -18,10 +20,10 @@ export interface APIServerConfig {
 
 export const defaultAPIServerConfig: APIServerConfig = {
   enabled: false,
-  hostname: '0.0.0.0',
+  hostname: '127.0.0.1',
   port: 26538,
   authStrategy: AuthStrategy.AUTH_AT_FIRST,
-  secret: Date.now().toString(36),
+  secret: generateApiSecret(),
 
   authorizedClients: [],
   useHttps: false,

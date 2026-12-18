@@ -5,7 +5,6 @@ import {
   app,
   BrowserWindow,
   dialog,
-  ipcMain,
   session,
   webFrame,
   type MenuItemConstructorOptions,
@@ -14,6 +13,7 @@ import {
 import * as config from '@/config';
 import { restart } from '@/providers/app-controls';
 import { openFontSettingsWindow } from '@/providers/font-settings';
+import { ipcMain, trustLocalDocumentIpc } from '@/security/main-ipc';
 import { createPlugin } from '@/utils';
 
 import { settingsWindowThemeCss } from './settings-theme';
@@ -130,14 +130,20 @@ export default createPlugin({
           settingsWin.setBackgroundColor('#00000000');
 
           const { optionsPage, popupPage } = resolveSettingsPages();
+          const optionsUrl = `chrome-extension://${EXTENSION_ID}/${optionsPage}`;
+          const popupUrl = `chrome-extension://${EXTENSION_ID}/${popupPage}`;
+          for (const document of [optionsUrl, popupUrl]) {
+            trustLocalDocumentIpc(settingsWin.webContents, document, [
+              'bl-get-active-theme',
+              'bl-set-active-theme',
+            ]);
+          }
 
           settingsWin
-            .loadURL(`chrome-extension://${EXTENSION_ID}/${optionsPage}`)
+            .loadURL(optionsUrl)
             .catch((err) => {
               console.error('Cannot open settings page:', err);
-              settingsWin.loadURL(
-                `chrome-extension://${EXTENSION_ID}/${popupPage}`,
-              );
+              settingsWin.loadURL(popupUrl);
             });
 
           // Inject frameless window UI after the page loads

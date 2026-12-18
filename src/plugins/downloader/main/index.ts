@@ -10,7 +10,6 @@ import {
   app,
   type BrowserWindow,
   dialog,
-  ipcMain,
   Notification,
   shell,
 } from 'electron';
@@ -39,6 +38,7 @@ import {
   type SongInfo,
   SongInfoEvent,
 } from '@/providers/song-info';
+import { ipcMain } from '@/security/main-ipc';
 
 import {
   cropMaxWidth,

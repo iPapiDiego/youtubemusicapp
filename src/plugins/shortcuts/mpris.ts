@@ -5,7 +5,7 @@ import MprisPlayer, {
   type Position,
   type Track,
 } from '@jellybrick/mpris-service';
-import { type BrowserWindow, ipcMain } from 'electron';
+import { type BrowserWindow } from 'electron';
 
 import * as config from '@/config';
 import { APPLICATION_NAME } from '@/i18n';
@@ -15,6 +15,8 @@ import {
   type SongInfo,
   SongInfoEvent,
 } from '@/providers/song-info';
+import { ipcMain } from '@/security/main-ipc';
+import { isAllowedMprisUri } from '@/security/policy';
 import { LoggerPrefix } from '@/utils';
 
 import type { RepeatMode, VolumeState } from '@/types/datahost-get-state';
@@ -289,6 +291,7 @@ export function registerMPRIS(win: BrowserWindow) {
       requestQueueInformation();
     });
     player.on('open', (args: { uri: string }) => {
+      if (!isAllowedMprisUri(args.uri)) return;
       win.loadURL(args.uri).then(() => {
         requestQueueInformation();
       });

@@ -55,6 +55,7 @@ export default createBackend({
     try {
       this.server = serve({
         fetch: this.app.fetch.bind(this.app),
+        hostname: '127.0.0.1',
         port: amusePort,
       });
     } catch (err) {

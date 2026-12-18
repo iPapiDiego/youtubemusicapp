@@ -1,9 +1,10 @@
 import { deepmerge } from 'deepmerge-ts';
-import { type BrowserWindow, ipcMain } from 'electron';
+import { type BrowserWindow } from 'electron';
 import { allPlugins, mainPlugins } from 'virtual:plugins';
 
 import * as config from '@/config';
 import { t } from '@/i18n';
+import { ipcMain } from '@/security/main-ipc';
 import { LoggerPrefix, startPlugin, stopPlugin } from '@/utils';
 
 import type { BackendContext } from '@/types/contexts';

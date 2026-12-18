@@ -1,7 +1,8 @@
 import { Mutex } from 'async-mutex';
-import { type BrowserWindow, ipcMain, nativeImage, net } from 'electron';
+import { type BrowserWindow, nativeImage, net } from 'electron';
 
 import * as config from '@/config';
+import { ipcMain } from '@/security/main-ipc';
 
 import type { GetPlayerResponse } from '@/types/get-player-response';
 

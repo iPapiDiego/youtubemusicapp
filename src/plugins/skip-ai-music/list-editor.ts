@@ -1,9 +1,11 @@
 import { unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow } from 'electron';
 
 import promptOptions from '@/providers/prompt-options';
+import { ipcMain, trustLocalDocumentIpc } from '@/security/main-ipc';
 
 import {
   editorWebPreferences,
@@ -403,6 +405,7 @@ export const promptStringList = (
           webPreferences,
         });
 
+        trustLocalDocumentIpc(editor.webContents, pathToFileURL(file).href, [channel]);
         ipcMain.once(channel, (_event, value: string[] | null) => {
           finish(Array.isArray(value) ? value : null);
         });

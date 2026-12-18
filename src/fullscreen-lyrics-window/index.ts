@@ -5,13 +5,13 @@ import {
   app,
   BrowserWindow,
   dialog,
-  ipcMain,
   MessageChannelMain,
   session,
 } from 'electron';
 
 import * as config from '@/config';
 import { trackAuxiliaryWindow } from '@/providers/main-window-visibility';
+import { ipcMain, trustLocalDocumentIpc } from '@/security/main-ipc';
 
 import {
   FULLSCREEN_VIDEO_PORT,
@@ -318,6 +318,10 @@ async function openFullscreenWindow(
   });
 
   fullscreenWindow = win;
+  trustLocalDocumentIpc(win.webContents, url, [
+    FULLSCREEN_WINDOW_FULLSCREEN_TOGGLE,
+    FULLSCREEN_WINDOW_SET_ZOOM,
+  ]);
   trackAuxiliaryWindow(win);
   win.setMenuBarVisibility(false);
   win.setAlwaysOnTop(configValues.alwaysOnTop);

@@ -1,4 +1,6 @@
-import { ipcMain, type BrowserWindow } from 'electron';
+import { type BrowserWindow } from 'electron';
+
+import { ipcMain } from '@/security/main-ipc';
 
 import {
   VIDEO_SURFACE_AUXILIARY_STATE,

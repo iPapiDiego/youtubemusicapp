@@ -9,6 +9,7 @@ import { cors } from 'hono/cors';
 import { jwt } from 'hono/jwt';
 import { WebSocketServer } from 'ws';
 
+import { store } from '@/config/store';
 import { APPLICATION_NAME } from '@/i18n';
 import { registerCallback } from '@/providers/song-info';
 import { createBackend } from '@/utils';
@@ -17,7 +18,7 @@ import { API_VERSION } from './api-version';
 import { registerAuth, registerControl, registerWebsocket } from './routes';
 import { JWTPayloadSchema } from './scheme';
 
-import { type APIServerConfig, AuthStrategy } from '../config';
+import { type APIServerConfig, AuthStrategy, defaultAPIServerConfig } from '../config';
 
 import type { BackendType } from './types';
 import type {
@@ -29,6 +30,10 @@ import type { MiddlewareHandler } from 'hono';
 
 export const backend = createBackend<BackendType, APIServerConfig>({
   async start(ctx) {
+    const secretKey = 'plugins.api-server.secret';
+    if (!store.has(secretKey)) {
+      store.set(secretKey, defaultAPIServerConfig.secret);
+    }
     const config = await ctx.getConfig();
 
     this.init(ctx);

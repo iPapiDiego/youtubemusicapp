@@ -1,17 +1,21 @@
 import path from 'node:path';
 
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow } from 'electron';
 
 import * as config from '@/config';
+import { ipcMain } from '@/security/main-ipc';
+import { isAllowedMainNavigation } from '@/security/policy';
 
 export const restart = () => restartInternal();
 
 export const setupAppControls = () => {
   ipcMain.on('peard:restart', restart);
   ipcMain.handle('peard:get-downloads-folder', () => app.getPath('downloads'));
-  ipcMain.on('peard:reload', () =>
-    BrowserWindow.getFocusedWindow()?.webContents.loadURL(config.get('url')),
-  );
+  ipcMain.on('peard:reload', ({ sender }) => {
+    const savedUrl = config.get('url');
+    const url = isAllowedMainNavigation(savedUrl) ? savedUrl : config.defaultConfig.url;
+    sender.loadURL(url).catch(() => console.warn('[Navigation] Retry failed'));
+  });
   ipcMain.handle('peard:get-path', (_, ...args: string[]) =>
     path.join(...args),
   );
