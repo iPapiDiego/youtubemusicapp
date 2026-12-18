@@ -991,6 +991,7 @@ export class Type2Engine {
       this.inFader = new VolumeFader(opts.setPlayerVolumeTarget(), {
         initialVolume: level,
         fadeScaling: opts.fadeScaling,
+        tickScheduler: this.graph.scheduleTick,
         fadeDuration: faderRemainingMs,
       });
       this.at(now + HANDOVER_S, () => {

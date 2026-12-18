@@ -1174,6 +1174,25 @@ export default createPlugin<
           }
         }
 
+        // --- Which timers remain, and why (background-throttling audit) ---
+        // Every volume ramp of the player's line (graph mode) is an
+        // AudioParam curve on the audio thread's clock (audio-graph.ts), and
+        // so is its completion hook (audio clock, timer as the safety net).
+        // What cannot be an AudioParam:
+        //  - The shadow Howl is html5:true (a bare HTMLAudioElement, no
+        //    Web Audio node; routing a cross-origin stream through a
+        //    MediaElementSource would output silence without CORS), and the
+        //    element-mode fallback writes video.volume. Their VolumeFaders
+        //    still step by JS, but when hidden the steps are ticked by the
+        //    audio clock (tickScheduler), which is not throttled.
+        //  - Starting the crossfade at a point of the video (onTimeUpdate /
+        //    the 2 s interval) and starting the fade-in once the next track
+        //    plays ('playing'/'timeupdate' events + the 100 ms poll) depend
+        //    on the media position, which only JS can read. Media events
+        //    are not throttled; the polls/intervals are only backups, and a
+        //    1 Hz cadence delays the trigger by <= ~1 s, which the 10 s
+        //    default lead time and the 10 s fade-in window absorb.
+
         // 1. Hand off to the shadow audio, then fade it out.
         if (!type2Started && fadingAudio && fadingAudio.state() === 'loaded') {
           const bridgePosition = fadingAudio.seek();
@@ -1206,6 +1225,7 @@ export default createPlugin<
           handoffAudioFader?.cancelFade();
           handoffAudioFader = new VolumeFader(targetControllable, {
             fadeScaling: this.config?.fadeScaling,
+            tickScheduler: graph.scheduleTick,
             fadeDuration: HANDOFF_CROSSFADE_MS,
           });
           log.info(
@@ -1222,6 +1242,7 @@ export default createPlugin<
             fadeOutFader?.cancelFade();
             fadeOutFader = new VolumeFader(targetControllable, {
               fadeScaling: this.config?.fadeScaling,
+              tickScheduler: graph.scheduleTick,
               fadeDuration: fadeOutDuration,
             });
             fadeOutFader.fadeOut(() => {
@@ -1320,6 +1341,7 @@ export default createPlugin<
           fadeInFader = new VolumeFader(videoTarget, {
             initialVolume: 0,
             fadeScaling: this.config?.fadeScaling,
+            tickScheduler: graph.scheduleTick,
             fadeDuration: fadeInDuration,
           });
           log.info(
@@ -1534,6 +1556,7 @@ export default createPlugin<
             handoffVideoFader?.cancelFade();
             handoffVideoFader = new VolumeFader(videoVolumeTarget(video), {
               fadeScaling: this.config?.fadeScaling,
+              tickScheduler: graph.scheduleTick,
               fadeDuration: HANDOFF_CROSSFADE_MS,
             });
             handoffVideoFader.fadeTo(0, () => {

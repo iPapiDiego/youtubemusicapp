@@ -47,7 +47,20 @@ interface VolumeFaderOptions {
    * time in milliseconds to complete a fade (default: 1000 ms)
    */
   fadeDuration?: number;
+  /**
+   * Optional audio-clock tick source (CrossfadeAudioGraph.scheduleTick).
+   * When the window is hidden, updates are driven by it instead of a bare
+   * setTimeout: JS timers drop to ~1 Hz under Chromium's background
+   * throttling, the audio clock does not. It carries its own timer safety
+   * net, so a null return (no live context) just means "use setTimeout".
+   */
+  tickScheduler?: TickScheduler;
 }
+
+export type TickScheduler = (
+  callback: () => void,
+  delayMs: number,
+) => (() => void) | null;
 
 interface VolumeFade {
   volume: {
@@ -202,6 +215,8 @@ export class VolumeFader {
   private fade: VolumeFade | undefined;
   private rafId: number | null = null;
   private timerId: number | ReturnType<typeof setTimeout> | null = null;
+  private tickScheduler: TickScheduler | null = null;
+  private tickCancel: (() => void) | null = null;
 
   /**
    * VolumeFader Constructor
@@ -232,6 +247,9 @@ export class VolumeFader {
       // Set log function explicitly to false
       this.logger = null;
     }
+
+    this.tickScheduler =
+      typeof options.tickScheduler === 'function' ? options.tickScheduler : null;
 
     // Build the fade curve shape (throws on unsupported fadeScaling)
     this.scale = createFadeScale(options.fadeScaling, this.logger);
@@ -273,6 +291,10 @@ export class VolumeFader {
       window.clearTimeout(this.timerId);
       this.timerId = null;
     }
+    if (this.tickCancel !== null) {
+      this.tickCancel();
+      this.tickCancel = null;
+    }
   }
 
   private scheduleNextUpdate() {
@@ -288,7 +310,17 @@ export class VolumeFader {
 
     if (isHidden) {
       // In a background or hidden window, requestAnimationFrame is paused
-      // by Chromium. Drive updates via setTimeout instead.
+      // by Chromium. Drive updates from the audio clock when available
+      // (it is not subject to background timer throttling), otherwise via
+      // setTimeout.
+      const tick = this.tickScheduler?.(() => {
+        this.tickCancel = null;
+        this.updateVolume();
+      }, stepMs);
+      if (tick) {
+        this.tickCancel = tick;
+        return;
+      }
       this.timerId = window.setTimeout(() => {
         this.timerId = null;
         this.updateVolume();

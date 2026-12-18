@@ -9,13 +9,31 @@ import {
   setAuxFeedActive,
 } from '@/utils/audio-line';
 
-import { createFadeScale, type VolumeScale } from './fader';
+import { scheduleOnAudioClock } from './audio-clock';
+import {
+  buildRampCurve,
+  clampUnit,
+  curveValueAt,
+  planRamp,
+  resolveFadeScale,
+} from './ramp-plan';
 
 /** This plugin's node id in the shared audio line (see audio-line.ts). */
 const LINE_NODE_ID = 'crossfade';
 
-/** Sample points per gain ramp curve (plan: 128). */
-const RAMP_CURVE_LENGTH = 128;
+/** A gain curve currently (or lately) scheduled on the claimed gain. */
+type ActiveRamp = {
+  curve: Float32Array;
+  beginAt: number;
+  durationS: number;
+  startValue: number;
+};
+
+/** Callbacks armed on the audio clock; returns a cancel function or null. */
+export type AudioClockTickScheduler = (
+  callback: () => void,
+  delayMs: number,
+) => (() => void) | null;
 
 /**
  * The YTM player's own <video> — same selector discipline as the crossfade
@@ -91,8 +109,14 @@ export class CrossfadeAudioGraph {
   private observer: MutationObserver | null = null;
   private observedContainer: Element | null = null;
   private watchdogTimer: number | null = null;
-  private rampTimer: number | null = null;
+  /** Cancels the pending ramp-completion hook (audio clock + timer net). */
+  private rampCancel: (() => void) | null = null;
   private rampToken = 0;
+  /** The curve last scheduled on the claimed gain, for exact anchoring. */
+  private activeRamp: ActiveRamp | null = null;
+  /** Silent zero-gain node the audio-clock tick sources render into. */
+  private clockSink: GainNode | null = null;
+  private clockSinkContext: AudioContext | null = null;
 
   init(): Promise<void> {
     if (this.disposed) return Promise.resolve();
@@ -137,6 +161,8 @@ export class CrossfadeAudioGraph {
         return false;
       }
       this.claimState = { video, source, gain };
+      // The curve on record belongs to the previous claim's gain node.
+      this.activeRamp = null;
       if (current && current.source !== source) {
         // The previous claim's element was replaced and can no longer
         // produce audio; drop its node from that (now dead) line for
@@ -172,10 +198,28 @@ export class CrossfadeAudioGraph {
     return !this.disposed && this.claimState?.video === video;
   }
 
-  /** The claimed gain's current value (1 when no claim exists). */
+  /**
+   * The claimed gain's current value (1 when no claim exists). While a
+   * scheduled curve is the latest automation, the value is computed from
+   * the curve at the context's current time (the spec's interpolation)
+   * instead of read back from the audio thread.
+   */
   currentValue(): number {
     try {
-      return this.claimState?.gain.gain.value ?? 1;
+      const claim = this.claimState;
+      if (!claim) return 1;
+      const ramp = this.activeRamp;
+      if (ramp && this.context) {
+        const value = curveValueAt(
+          ramp.curve,
+          ramp.beginAt,
+          ramp.durationS,
+          this.context.currentTime,
+          ramp.startValue,
+        );
+        if (Number.isFinite(value)) return clampUnit(value);
+      }
+      return claim.gain.gain.value;
     } catch {
       return 1;
     }
@@ -183,8 +227,27 @@ export class CrossfadeAudioGraph {
 
   /** True while a ramp's completion hook is still pending. */
   isRamping(): boolean {
-    return this.rampTimer !== null;
+    return this.rampCancel !== null;
   }
+
+  /**
+   * Arms `callback` on the audio clock `delayMs` from now, with a plain
+   * setTimeout as the safety net (see audio-clock.ts). Under Chromium's
+   * background throttling the audio-clock path keeps its cadence while JS
+   * timers drop to ~1 Hz, so drivers that need steady ticks (VolumeFader
+   * on a hidden window) use this. Null when there is no live context; the
+   * caller then uses its own timer.
+   */
+  readonly scheduleTick: AudioClockTickScheduler = (callback, delayMs) => {
+    const context = this.context;
+    if (this.disposed || !context) return null;
+    return this.armClock(
+      context,
+      context.currentTime + (Math.max(0, delayMs) / 1000),
+      delayMs,
+      callback,
+    );
+  };
 
   /**
    * Marks whether a crossfade transition is in flight. Element swaps
@@ -230,10 +293,6 @@ export class CrossfadeAudioGraph {
     if (this.disposed || !current || !context) return null;
     try {
       const now = context.currentTime;
-      const beginAt = Math.max(
-        Number.isFinite(startAt) ? (startAt as number) : now,
-        now,
-      );
       // Read the value first, then cancel: a ramp is often re-triggered
       // while a previous curve is still running, and the new curve has to
       // pick up from wherever the old one had reached.
@@ -242,52 +301,52 @@ export class CrossfadeAudioGraph {
       // cancelAndHoldAtTime cannot cancel a running setValueCurveAtTime
       // (it throws NotSupportedError); cancelScheduledValues removes a
       // curve spanning the cancel time, which is what this needs (same
-      // discipline as smooth-transitions).
-      const startValue = Math.min(Math.max(current.gain.gain.value, 0), 1);
+      // discipline as smooth-transitions). The hold value is anchored
+      // explicitly with setValueAtTime, computed from the curve.
+      const plan = planRamp({
+        now,
+        startAt,
+        durationMs,
+        currentValue: this.currentValue(),
+        target,
+      });
       current.gain.gain.cancelScheduledValues(now);
       // Hold the current value until the scheduled start, when the curve
       // begins there instead of now.
-      if (beginAt > now) current.gain.gain.setValueAtTime(startValue, now);
-      const safeDurationMs =
-        Number.isFinite(durationMs) && durationMs > 0 ? durationMs : 1;
-      let scale: VolumeScale;
-      try {
-        scale = createFadeScale(fadeScaling);
-      } catch {
-        // A corrupted config value must not disable the whole graph mode;
-        // fall back to the fader's default curve.
-        scale = createFadeScale('logarithmic');
+      if (plan.holdUntilBegin) {
+        current.gain.gain.setValueAtTime(plan.startValue, now);
       }
-      const clampedTarget = Math.min(Math.max(target, 0), 1);
-      const startLevel = scale.volumeToInternal(startValue);
-      const endLevel = scale.volumeToInternal(clampedTarget);
-      // Linear in the internal scale, mapped through internalToVolume —
-      // the exact interpolation the VolumeFader applies to element
-      // volumes, with endpoints clamped to the ramp's range.
-      const lowest = Math.min(startValue, clampedTarget);
-      const highest = Math.max(startValue, clampedTarget);
-      const curve = new Float32Array(RAMP_CURVE_LENGTH);
-      for (let i = 0; i < RAMP_CURVE_LENGTH; i++) {
-        const progress = i / (RAMP_CURVE_LENGTH - 1);
-        const levelDelta = (endLevel - startLevel) * progress;
-        const level = startLevel + levelDelta;
-        const value = scale.internalToVolume(level);
-        curve[i] = Math.min(Math.max(value, lowest), highest);
-      }
+      const curve = buildRampCurve(
+        plan.startValue,
+        plan.target,
+        resolveFadeScale(fadeScaling),
+      );
       current.gain.gain.setValueCurveAtTime(
         curve,
-        beginAt,
-        safeDurationMs / 1000,
+        plan.beginAt,
+        plan.durationS,
       );
 
       this.supersedeRamp();
+      this.activeRamp = {
+        curve,
+        beginAt: plan.beginAt,
+        durationS: plan.durationS,
+        startValue: plan.startValue,
+      };
       const token = this.rampToken;
-      this.rampTimer = window.setTimeout(
+      // The completion hook rides the audio clock (with a timer as the
+      // safety net): the curve itself already runs on the audio thread, so
+      // only this notification could lag under background throttling.
+      this.rampCancel = this.armClock(
+        context,
+        plan.endAt,
+        (plan.durationS * 1000) + Math.max(0, (plan.beginAt - now) * 1000),
         () => {
-          this.rampTimer = null;
-          if (token === this.rampToken) onDone?.();
+          if (token !== this.rampToken) return;
+          this.rampCancel = null;
+          onDone?.();
         },
-        safeDurationMs + Math.max(0, (beginAt - now) * 1000),
       );
 
       return {
@@ -295,8 +354,8 @@ export class CrossfadeAudioGraph {
           // A stale handle (superseded by a newer ramp or a snap) must
           // not touch the line the newer operation now owns.
           if (token !== this.rampToken) return;
-          this.supersedeRamp();
           this.holdClaimGain(current);
+          this.supersedeRamp();
         },
       };
     } catch (err) {
@@ -329,7 +388,7 @@ export class CrossfadeAudioGraph {
     this.supersedeRamp();
     try {
       const now = context.currentTime;
-      const clamped = Math.min(Math.max(value, 0), 1);
+      const clamped = clampUnit(value);
       current.gain.gain.cancelScheduledValues(now);
       current.gain.gain.setValueAtTime(clamped, now);
     } catch (err) {
@@ -370,6 +429,15 @@ export class CrossfadeAudioGraph {
     if (this.watchdogTimer !== null) {
       window.clearInterval(this.watchdogTimer);
       this.watchdogTimer = null;
+    }
+    if (this.clockSink) {
+      try {
+        this.clockSink.disconnect();
+      } catch {
+        // Already disconnected
+      }
+      this.clockSink = null;
+      this.clockSinkContext = null;
     }
     document.removeEventListener('peard:audio-can-play', this.onAudioCanPlay);
   }
@@ -440,27 +508,72 @@ export class CrossfadeAudioGraph {
   /** Invalidates any active ramp and drops its pending completion hook. */
   private supersedeRamp(): void {
     this.rampToken++;
-    if (this.rampTimer !== null) {
-      window.clearTimeout(this.rampTimer);
-      this.rampTimer = null;
+    this.activeRamp = null;
+    if (this.rampCancel !== null) {
+      this.rampCancel();
+      this.rampCancel = null;
     }
   }
 
   /**
    * Holds `claim`'s gain at the value its curve had reached — the manual
    * equivalent of cancelAndHoldAtTime, which cannot be used here (it
-   * throws against a running setValueCurveAtTime; see rampTo).
+   * throws against a running setValueCurveAtTime; see rampTo). The value
+   * comes from the scheduled curve itself (currentValue), so it is exact
+   * at the moment of the cancel.
    */
   private holdClaimGain(claim: CrossfadeClaim): void {
     const context = this.context;
     if (!context) return;
     try {
       const now = context.currentTime;
-      const held = Math.min(Math.max(claim.gain.gain.value, 0), 1);
+      const held = clampUnit(this.currentValue());
       claim.gain.gain.cancelScheduledValues(now);
       claim.gain.gain.setValueAtTime(held, now);
     } catch (err) {
       console.error('[CrossfadeGraph] could not hold the ramp value', err);
+    }
+  }
+
+  /**
+   * Arms `callback` for audio-clock time `atTime` (`delayMs` from now on
+   * the wall clock for the timer safety net). Falls back to a plain
+   * setTimeout when the silent sink cannot be built.
+   */
+  private armClock(
+    context: AudioContext,
+    atTime: number,
+    delayMs: number,
+    callback: () => void,
+  ): () => void {
+    const sink = this.ensureClockSink(context);
+    if (!sink) {
+      const id = window.setTimeout(callback, Math.max(0, delayMs));
+      return () => window.clearTimeout(id);
+    }
+    return scheduleOnAudioClock(context, sink, atTime, delayMs, callback);
+  }
+
+  private ensureClockSink(context: AudioContext): GainNode | null {
+    if (this.clockSink && this.clockSinkContext === context) {
+      return this.clockSink;
+    }
+    try {
+      this.clockSink?.disconnect();
+    } catch {
+      // Belonged to a dead context
+    }
+    try {
+      const sink = context.createGain();
+      sink.gain.value = 0;
+      sink.connect(context.destination);
+      this.clockSink = sink;
+      this.clockSinkContext = context;
+      return sink;
+    } catch {
+      this.clockSink = null;
+      this.clockSinkContext = null;
+      return null;
     }
   }
 }
