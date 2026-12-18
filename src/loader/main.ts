@@ -154,6 +154,7 @@ export const loadAllMainPlugins = async (win: BrowserWindow) => {
         } else if (loadedPluginMap[plugin]) {
           return forceUnloadMainPlugin(plugin, win);
         }
+        return undefined;
       }),
     );
   }
