@@ -9,6 +9,8 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
+DevTools no longer open on their own (also not in `pnpm dev`, `pnpm start` or the tests). Use the "Toggle DevTools" menu entry or the shortcut, or start with `GLASSY_OPEN_DEVTOOLS=1` to open them at launch.
+
 Instead of installing pnpm on your system, you can also use [devcontainers](https://containers.dev/). You can use devcontainers either as a development environment in VS Code, or as a way to easily build the project without installing dependencies on your host system.
 
 Note that this has it's own limitations (for example, GUI doesn't work on, at least some, Linux hosts).
