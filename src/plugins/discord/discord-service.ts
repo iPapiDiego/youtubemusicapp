@@ -6,6 +6,7 @@ import { t } from '@/i18n';
 import { LoggerPrefix } from '@/utils';
 
 import { clientId, PROGRESS_THROTTLE_MS, TimerKey } from './constants';
+import { DiscordReconnectBackoff } from './reconnect-backoff';
 import { TimerManager } from './timer-manager';
 import {
   buildDiscordButtons,
@@ -46,6 +47,7 @@ export class DiscordService {
   config?: DiscordPluginConfig;
   refreshCallbacks: (() => void)[] = [];
   timerManager = new TimerManager();
+  reconnectBackoff = new DiscordReconnectBackoff();
 
   mainWindow: Electron.BrowserWindow;
 
@@ -79,6 +81,7 @@ export class DiscordService {
     this.rpc = new DiscordClient({ clientId });
 
     this.rpc.on('connected', () => {
+      this.reconnectBackoff.reset();
       if (is.dev()) {
         console.log(LoggerPrefix, t('plugins.discord.backend.connected'));
       }
@@ -86,6 +89,7 @@ export class DiscordService {
     });
 
     this.rpc.on('ready', () => {
+      this.reconnectBackoff.reset();
       this.ready = true;
       if (this.lastSongInfo && this.config) {
         this.updateActivity(this.lastSongInfo);
@@ -188,6 +192,7 @@ export class DiscordService {
    */
   private connectWithRetry(): Promise<void> {
     return new Promise((resolve, reject) => {
+      const delay = this.reconnectBackoff.nextDelay();
       this.timerManager.set(
         TimerKey.DiscordConnectRetry,
         () => {
@@ -207,6 +212,7 @@ export class DiscordService {
             .login()
             .then(() => {
               this.timerManager.clear(TimerKey.DiscordConnectRetry); // Success, stop retrying
+              this.reconnectBackoff.reset();
               resolve();
             })
             .catch(() => {
@@ -214,7 +220,7 @@ export class DiscordService {
               this.connectRecursive();
             });
         },
-        5000, // 5-second delay before retrying
+        delay,
       );
     });
   }
@@ -249,6 +255,7 @@ export class DiscordService {
     }
 
     this.ready = false;
+    this.reconnectBackoff.reset();
     this.timerManager.clear(TimerKey.DiscordConnectRetry);
 
     this.rpc.login().catch(() => {
@@ -270,6 +277,7 @@ export class DiscordService {
    */
   disconnect(): void {
     this.autoReconnect = false;
+    this.reconnectBackoff.reset();
     this.timerManager.clear(TimerKey.DiscordConnectRetry);
     this.timerManager.clear(TimerKey.ClearActivity);
     try {

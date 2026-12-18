@@ -9,7 +9,8 @@ import { onMenu } from './menu';
 export type DiscordPluginConfig = {
   'enabled': boolean;
   /**
-   * If enabled, will try to reconnect to discord every 5 seconds after disconnecting or failing to connect
+   * If enabled, will try to reconnect to discord with exponential backoff
+   * (5 s, 10 s, 20 s … up to 5 minutes) after disconnecting or failing to connect
    *
    * @default true
    */
@@ -55,7 +56,7 @@ export default createPlugin({
     'hideGitHubButton': false,
     'hideDurationLeft': false,
     'statusDisplayType': StatusDisplayType.Details,
-  } as DiscordPluginConfig,
+  },
   menu: onMenu,
   backend,
 });
