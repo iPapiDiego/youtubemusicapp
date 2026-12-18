@@ -1,7 +1,9 @@
 import { type BrowserWindow } from 'electron';
 
+import * as config from '@/config';
 import { ipcMain } from '@/security/main-ipc';
 
+import { decideBackgroundThrottling } from './host-visibility';
 import {
   VIDEO_SURFACE_AUXILIARY_STATE,
   VIDEO_SURFACE_COMMIT_KICK,
@@ -22,6 +24,8 @@ let hostHidden = false;
 let visibilityGeneration = 0;
 let ipcRegistered = false;
 let kickInFlight: Promise<boolean> | null = null;
+let shownOnce = false;
+let appliedThrottling: boolean | null = null;
 
 const isAlive = (win: BrowserWindow | null): win is BrowserWindow =>
   win !== null && !win.isDestroyed();
@@ -43,8 +47,31 @@ const sendToMain = (channel: string, ...args: unknown[]): void => {
   mainWindowRef.webContents.send(channel, ...args);
 };
 
+/**
+ * Keeps Chromium's background throttling of the main window in the state
+ * `decideBackgroundThrottling` asks for. It is what lets the renderer learn
+ * that the window is covered by another window or a full-screen app (macOS
+ * occlusion reaches the page as `visibilityState === 'hidden'` only while
+ * throttling is on), and it is what stops the hidden renderer from drawing.
+ */
+const applyBackgroundThrottling = (): void => {
+  if (!isAlive(mainWindowRef) || mainWindowRef.webContents.isDestroyed()) {
+    return;
+  }
+  const next = decideBackgroundThrottling({
+    forcedByUser: config.get('options.backgroundThrottling') === true,
+    hiddenSavingEnabled: config.get('options.hiddenThrottling') !== false,
+    hasAuxiliaryWindow: hasAuxiliaryWindow(),
+    shownOnce,
+  });
+  if (next === appliedThrottling) return;
+  appliedThrottling = next;
+  mainWindowRef.webContents.setBackgroundThrottling(next);
+};
+
 const notifyAuxiliaryState = (): void => {
   sendToMain(VIDEO_SURFACE_AUXILIARY_STATE, hasAuxiliaryWindow());
+  applyBackgroundThrottling();
 };
 
 const notifyHostHidden = (next: boolean): void => {
@@ -160,10 +187,16 @@ export const trackAuxiliaryWindow = (win: BrowserWindow): void => {
 export const trackPictureInPictureWindow = (win: BrowserWindow): void => {
   mainWindowRef = win;
   hostHidden = !win.isVisible() || win.isMinimized();
+  shownOnce = win.isVisible();
+  // The window was created with the user's own setting (default: off).
+  appliedThrottling = config.get('options.backgroundThrottling') === true;
   ensureIpc();
+  applyBackgroundThrottling();
 
   win.on('show', () => {
     visibilityGeneration += 1;
+    shownOnce = true;
+    applyBackgroundThrottling();
     notifyHostHidden(false);
   });
   win.on('restore', () => {
@@ -184,6 +217,8 @@ export const trackPictureInPictureWindow = (win: BrowserWindow): void => {
   win.once('closed', () => {
     if (mainWindowRef === win) {
       mainWindowRef = null;
+      appliedThrottling = null;
+      shownOnce = false;
     }
   });
 

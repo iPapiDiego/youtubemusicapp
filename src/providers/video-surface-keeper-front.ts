@@ -1,3 +1,4 @@
+import { deriveSurfaceFlags, isDocumentOccluded } from './host-visibility';
 import {
   VIDEO_SURFACE_AUXILIARY_STATE,
   VIDEO_SURFACE_COMMIT_KICK,
@@ -17,6 +18,7 @@ const STALL_CONSECUTIVE_CHECKS = 2;
 const RECOVERY_FRAME_MAX_DT_MS = 50;
 const RECOVERY_CONSECUTIVE_FRAMES = 12;
 const FALSE_RECOVERY_WINDOW_MS = 1500;
+const SHOW_RESYNC_DELAY_MS = 150;
 
 let initialized = false;
 
@@ -26,6 +28,9 @@ export function setupVideoSurfaceKeeper(): void {
 
   let hasAuxiliaryWindow = false;
   let hostHidden = false;
+  // Chromium reports the window as covered (other window / full-screen app)
+  // through visibilityState, only while background throttling is on.
+  let occluded = isDocumentOccluded(document.visibilityState);
   let detachedByStall = false;
   let requireUserSignalToRestore = false;
 
@@ -91,15 +96,21 @@ export function setupVideoSurfaceKeeper(): void {
     probeCtx = null;
   };
 
+  const notVisible = (): boolean => hostHidden || occluded;
+
   const syncDetachedAttribute = (): void => {
-    const detached = hostHidden || detachedByStall;
-    document.documentElement?.toggleAttribute('data-host-hidden', hostHidden);
+    const flags = deriveSurfaceFlags({ hostHidden, occluded, detachedByStall });
+    const detached = flags.detached;
+    document.documentElement?.toggleAttribute(
+      'data-host-hidden',
+      flags.hostHiddenAttr,
+    );
     if (detached) {
       document.documentElement?.setAttribute(
         VIDEO_SURFACE_DETACHED_ATTR,
         'true',
       );
-      if (detachedByStall && !hostHidden && !requireUserSignalToRestore) {
+      if (detachedByStall && !notVisible() && !requireUserSignalToRestore) {
         ensureProbeCanvas();
       } else {
         removeProbeCanvas();
@@ -130,7 +141,7 @@ export function setupVideoSurfaceKeeper(): void {
   };
 
   const checkStall = (): void => {
-    if (!watching || hostHidden || detachedByStall || !hasAuxiliaryWindow) {
+    if (!watching || notVisible() || detachedByStall || !hasAuxiliaryWindow) {
       return;
     }
     if (!isVideoPlaying()) {
@@ -185,7 +196,7 @@ export function setupVideoSurfaceKeeper(): void {
     consecutiveStalledChecks = 0;
     usedJankGrace = false;
 
-    if (detachedByStall && !hostHidden && !requireUserSignalToRestore) {
+    if (detachedByStall && !notVisible() && !requireUserSignalToRestore) {
       paintProbePixel();
       if (dt < RECOVERY_FRAME_MAX_DT_MS) {
         consecutiveFastRafs += 1;
@@ -208,7 +219,7 @@ export function setupVideoSurfaceKeeper(): void {
   function syncWatchdog(): void {
     const shouldWatch =
       hasAuxiliaryWindow &&
-      !hostHidden &&
+      !notVisible() &&
       (detachedByStall || isVideoPlaying());
 
     if (!shouldWatch) {
@@ -309,14 +320,44 @@ export function setupVideoSurfaceKeeper(): void {
       }
       syncDetachedAttribute();
       syncWatchdog();
+      if (!hostHidden) {
+        // The host also clears the attribute by script when it shows the
+        // window; re-assert it if the page is still covered.
+        window.setTimeout(resyncOcclusion, SHOW_RESYNC_DELAY_MS);
+      }
     },
   );
 
   window.ipcRenderer.on(VIDEO_SURFACE_PROBE_RESTORE, () => {
-    if (!hostHidden) {
+    if (!notVisible()) {
       restoreFromSignal();
     }
   });
+
+  // Covered by another window or full-screen app (macOS occlusion), and
+  // minimize / Cmd+H as seen by Chromium itself. Same flags, same attributes,
+  // so the CSS pause, the background shader and the lyrics react alike.
+  function resyncOcclusion(): void {
+    const next = isDocumentOccluded(document.visibilityState);
+    if (next === occluded) {
+      syncDetachedAttribute();
+      return;
+    }
+    occluded = next;
+    if (!notVisible()) {
+      detachedByStall = false;
+      requireUserSignalToRestore = false;
+      lastAutoRestoreAt = 0;
+    }
+    syncDetachedAttribute();
+    syncWatchdog();
+  }
+
+  window.addEventListener('visibilitychange', resyncOcclusion, {
+    capture: true,
+    passive: true,
+  });
+  window.addEventListener('pageshow', resyncOcclusion, { passive: true });
 
   window.ipcRenderer
     .invoke(VIDEO_SURFACE_QUERY_STATE)
@@ -325,6 +366,7 @@ export function setupVideoSurfaceKeeper(): void {
       const typed = state as Partial<VideoSurfaceState>;
       hasAuxiliaryWindow = typed.hasAuxiliaryWindow === true;
       hostHidden = typed.hostHidden === true;
+      occluded = isDocumentOccluded(document.visibilityState);
       syncDetachedAttribute();
       syncWatchdog();
     })

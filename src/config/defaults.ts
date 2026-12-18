@@ -57,6 +57,10 @@ export interface DefaultConfig {
     disableMinSize?: boolean;
     disableSplash?: boolean;
     backgroundThrottling?: boolean;
+    // Hidden-window saving (src/providers/host-visibility.ts): read as
+    // `!== false`, so only an explicit false switches it off. Not in
+    // defaultConfig on purpose (see the disableSplash comment).
+    hiddenThrottling?: boolean;
     disableWebAnimationsPolyfill?: boolean;
     fullscreenWindow?: FullscreenLyricsWindowConfig;
   };
