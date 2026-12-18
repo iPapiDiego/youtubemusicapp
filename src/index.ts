@@ -27,7 +27,7 @@ import unhandled from 'electron-unhandled';
 import electronUpdater from 'electron-updater';
 import { deepEqual } from 'fast-equals';
 import { parse } from 'node-html-parser';
-import { availableLanguages } from 'virtual:i18n';
+import { availableLanguages, loadLanguageResource } from 'virtual:i18n';
 import { allPlugins, mainPlugins } from 'virtual:plugins';
 
 import { refreshChangelog } from '@/changelog';
@@ -1011,6 +1011,15 @@ app.whenReady().then(async () => {
       }
     }
   }
+
+  // The renderer bundle carries no locales: it asks for the active language
+  // and the fallback one. Registered next to get-renderer-script so it exists
+  // before the renderer starts.
+  ipcMain.handle('peard:i18n-resource', (_, name: unknown) =>
+    typeof name === 'string' && availableLanguages.includes(name)
+      ? loadLanguageResource(name)
+      : undefined,
+  );
 
   ipcMain.on('get-renderer-script', (event) => {
     // Inject index.html file as string using insertAdjacentHTML

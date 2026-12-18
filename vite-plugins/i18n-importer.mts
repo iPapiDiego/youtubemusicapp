@@ -13,7 +13,39 @@ const globalProject = new Project({
   skipFileDependencyResolution: true,
 });
 
-export const i18nImporter = () => {
+export type I18nTarget = 'full' | 'renderer';
+
+// The renderer is injected as a classic script (an IIFE), so it cannot lazy
+// load per-language chunks and every locale would be inlined into it. Its
+// bundle only gets a stub that asks the main process (which keeps all the
+// locales) for the language it needs, through the allowlisted IPC bridge.
+export const RENDERER_I18N_CHANNEL = 'peard:i18n-resource';
+
+const rendererStub = () => {
+  const src = globalProject.createSourceFile(
+    'vm:i18n-renderer',
+    (writer) => {
+      writer.writeLine('export const languageLabels = {};');
+      writer.writeLine('export const availableLanguages = [];');
+      writer.blankLine();
+      writer.writeLine('export const loadLanguageResource = async (name) =>');
+      writer.writeLine(
+        `  (await window.ipcRenderer.invoke('${RENDERER_I18N_CHANNEL}', name)) ?? undefined;`,
+      );
+      writer.blankLine();
+      writer.writeLine(
+        'export const languageResources = async () => { throw new Error("languageResources is not available in the renderer"); };',
+      );
+    },
+    { overwrite: true },
+  );
+
+  return src.getText();
+};
+
+export const i18nImporter = (target: I18nTarget = 'full') => {
+  if (target === 'renderer') return rendererStub();
+
   const srcPath = resolve(__dirname, '..', 'src');
   const plugins = globSync(['src/i18n/resources/*.json']).map((path) => {
     const nameWithExt = basename(path);

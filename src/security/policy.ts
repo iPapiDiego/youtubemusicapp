@@ -125,6 +125,7 @@ const INVOKE_CHANNELS = new Set<string>([
   'download-song', // downloader/renderer.tsx
   'music-together:prompt', // music-together/index.ts
   'peard:captions-selector', // captions-selector/renderer.tsx
+  'peard:i18n-resource', // virtual:i18n stub of the renderer bundle
   'peard:quality-changer', // quality-changer/index.tsx
   // in-app-menu/renderer/{TitleBar,PanelItem}.tsx
   'get-menu',
