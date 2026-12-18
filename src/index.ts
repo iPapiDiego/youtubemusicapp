@@ -45,6 +45,7 @@ import musicPlayerCss from '@/music-player.css?inline';
 import { defaultAuthProxyConfig } from '@/plugins/auth-proxy-adapter/config';
 import { fileExists, injectCSS, injectCSSAsFile } from '@/plugins/utils/main';
 import { restart, setupAppControls } from '@/providers/app-controls';
+import { setupLyricsPreconnect } from '@/providers/lyrics-preconnect';
 import {
   hideMainWindow,
   showMainWindow,
@@ -780,6 +781,7 @@ app.on('browser-window-created', (_event, win) => {
 
   setupSongInfo(win);
   setupAppControls();
+  setupLyricsPreconnect(win);
 
   win.webContents.on(
     'did-fail-load',

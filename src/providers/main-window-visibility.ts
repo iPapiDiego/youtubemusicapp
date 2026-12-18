@@ -275,3 +275,13 @@ export const showMainWindow = (win: BrowserWindow): void => {
   if (win.isMinimized()) win.restore();
   win.show();
 };
+
+/**
+ * Main-process side of the single "window is hidden" signal: true while the
+ * main window is minimized, hidden to the tray, not yet shown, or gone.
+ */
+export const isMainWindowHidden = (): boolean =>
+  !isAlive(mainWindowRef) ||
+  hostHidden ||
+  !mainWindowRef.isVisible() ||
+  mainWindowRef.isMinimized();
