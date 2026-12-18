@@ -82,6 +82,25 @@ export const pluginVirtualModuleGenerator = (
       writer.blankLine();
 
       // Context-specific exports
+      if (mode === 'main') {
+        writer.writeLine('const mainPluginLoaders = {');
+        for (const { name } of plugins) {
+          writer.writeLine(`  "${name}": ${kebabToCamel(name)}Plugin,`);
+        }
+        writer.writeLine('};');
+        writer.writeLine(
+          'export const mainPluginNames = Object.keys(mainPluginLoaders);',
+        );
+        writer.writeLine('export const loadMainPlugin = async (name) => {');
+        writer.writeLine('  const loader = mainPluginLoaders[name];');
+        writer.writeLine('  if (!loader) return undefined;');
+        writer.writeLine('  const plg = await loader();');
+        writer.writeLine(
+          "  return plg['backend'] && supportsPlatform(plg) ? plg : undefined;",
+        );
+        writer.writeLine('};');
+        writer.blankLine();
+      }
       writer.writeLine(`let ${mode}PluginsCache = null;`);
       writer.writeLine(`export const ${mode}Plugins = async () => {`);
       writer.writeLine(

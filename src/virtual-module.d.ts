@@ -3,6 +3,8 @@ declare module 'virtual:plugins' {
 
   type Plugin = PluginDef<unknown, unknown, unknown, PluginConfig>;
 
+  export const mainPluginNames: string[];
+  export const loadMainPlugin: (name: string) => Promise<Plugin | undefined>;
   export const mainPlugins: () => Promise<Record<string, Plugin>>;
   export const preloadPlugins: () => Promise<Record<string, Plugin>>;
   export const rendererPlugins: () => Promise<Record<string, Plugin>>;
