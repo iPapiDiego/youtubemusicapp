@@ -1,7 +1,8 @@
 [submodule "extensions-src/shaders-glassy"]
 	path = extensions-src/shaders-glassy
-	url = https://github.com/NanKillBro/shaders-glassy
+	url = https://github.com/iPapiDiego/shaders-glassy
+	branch = perf-render
 [submodule "extensions-src/better-lyrics-glassy-dev"]
 	path = extensions-src/better-lyrics-glassy-dev
-	url = https://github.com/NanKillBro/better-lyrics-glassy
-	branch = dev
+	url = https://github.com/iPapiDiego/better-lyrics-glassy
+	branch = perf-lyrics
