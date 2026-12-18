@@ -15,10 +15,28 @@ files:
   - 'node_modules/@ffmpeg.wasm/core-mt/**'
   - '!node_modules/**/*.map'
   - '!node_modules/**/*.ts'
+  # Solo se usan en runtime icon.png, splash/error, tray* y media-icons-*.
+  # Los iconos generados se leen del árbol fuente al empaquetar; del paquete
+  # solo hace falta el del sistema operativo que src/index.ts carga.
+  - '!assets/generated/icons/png/**'
+  - '!assets/generated/icons/mac/icon.icon/**'
+  - '!assets/generated/icons/win/icon.ico.bak'
+  - '!assets/mdui.css'
+  - '!assets/icon.svg'
+  - '!assets/**/.DS_Store'
 asarUnpack:
   - assets
 mac:
   identity: null
+  files:
+    - '!assets/generated/icons/win/**'
+  extraResources:
+    - from: "extensions"
+      to: "extensions"
+      filter:
+        - "**/*"
+        - "!**/.DS_Store"
+        - "!ydp{,/**/*}"
   target:
     - target: dmg
       arch:
@@ -27,6 +45,14 @@ mac:
   icon: assets/generated/icons/mac/icon.icns
   compression: maximum
 win:
+  files:
+    - '!assets/generated/icons/mac/**'
+  extraResources:
+    - from: "extensions"
+      to: "extensions"
+      filter:
+        - "**/*"
+        - "!**/.DS_Store"
   icon: assets/generated/icons/win/icon.ico
   target:
     - target: nsis-web
@@ -37,6 +63,16 @@ win:
 nsisWeb:
   runAfterFinish: false
 linux:
+  files:
+    - '!assets/generated/icons/mac/**'
+    - '!assets/generated/icons/win/**'
+  extraResources:
+    - from: "extensions"
+      to: "extensions"
+      filter:
+        - "**/*"
+        - "!**/.DS_Store"
+        - "!ydp{,/**/*}"
   icon: assets/generated/icons/png
   category: AudioVideo
   syncDesktopName: true
@@ -87,6 +123,3 @@ snap:
         interface: mpris
 directories:
   output: ./pack/
-extraResources:
-  - from: "extensions"
-    to: "extensions"
