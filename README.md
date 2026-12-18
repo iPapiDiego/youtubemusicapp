@@ -1,3 +1,28 @@
+## Sobre este fork (youtubemusicapp)
+
+Fork público de [glassy-music-nankill](https://github.com/NanKillBro/glassy-music-nankill) con mejoras de rendimiento y seguridad. Está basado en [pear-desktop](https://github.com/pear-devs/pear-desktop) (MIT/GPL) y en el tema Glassy de NanKillBro, que se apoya en [shaders-glassy](https://github.com/NanKillBro/shaders-glassy) y [better-lyrics-glassy](https://github.com/NanKillBro/better-lyrics-glassy).
+
+### Resumen de cambios
+
+- **Rendimiento:** fondo animado generado a partir de la carátula a 60/30 fps, pausa de la animación al ocultar la ventana (sin cortar el audio), crossfade de pistas en el reloj de audio y carga bajo demanda de recursos.
+- **Seguridad:** navegación, IPC y permisos centralizados en `src/security/`; los servidores locales escuchan solo en `127.0.0.1`.
+- **Modo sin videoclip:** la app reproduce solo el audio y muestra la carátula como fondo en lugar del videoclip.
+
+### Clonar y compilar
+
+```bash
+git clone --recurse-submodules https://github.com/iPapiDiego/youtubemusicapp.git
+cd youtubemusicapp
+npx pnpm@12.29.0 install
+npx pnpm@12.29.0 build
+```
+
+> **Nota:** la extensión NonStop (`extensions/nt`) no se incluye en este repositorio porque no tiene una licencia que permita su redistribución. El plugin NonStop sigue funcionando sin ella: si la extensión no está presente, simplemente no se carga y el resto de la app no se ve afectado.
+
+> **Aviso:** este proyecto no está afiliado, patrocinado ni respaldado por Google LLC ni YouTube. "YouTube Music" y las marcas relacionadas pertenecen a sus respectivos propietarios.
+
+---
+
 <div align="center">
 
 # 🕶️ Glassy Music
