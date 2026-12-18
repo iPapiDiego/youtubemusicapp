@@ -363,7 +363,8 @@ export class Type2Engine {
   private lastCurrentId: string | null = null;
   private lastMeasureAt = 0;
 
-  private timerIds: ReturnType<typeof setTimeout>[] = [];
+  /** Cancel functions of the pending `at()` callbacks. */
+  private pendingAt: (() => void)[] = [];
   private swapSource: AudioBufferSourceNode | null = null;
   private swapGain: GainNode | null = null;
   private inSource: AudioBufferSourceNode | null = null;
@@ -1098,20 +1099,36 @@ export class Type2Engine {
     }
   }
 
-  /** Runs `callback` as close as possible to context time `time`. */
+  /**
+   * Runs `callback` as close as possible to context time `time`.
+   *
+   * Armed on the audio clock (which Chromium's background throttling does
+   * not slow down) with a plain timer as the safety net; with the window
+   * hidden a bare setTimeout can slip to ~1 s, which would delay the
+   * silent advance to the next track and the hand-over steps.
+   */
   private at(time: number, callback: () => void) {
     const context = this.context;
     if (!context) return;
     const delay = Math.max(0, (time - context.currentTime) * 1000);
-    const id = setTimeout(() => {
-      this.timerIds = this.timerIds.filter((t) => t !== id);
+    let cancel: (() => void) | null = null;
+    const run = () => {
+      this.pendingAt = this.pendingAt.filter((c) => c !== cancelOnce);
       callback();
-    }, delay);
-    this.timerIds.push(id);
+    };
+    const cancelOnce = () => cancel?.();
+    cancel =
+      this.graph.scheduleTick(run, delay) ??
+      (() => {
+        const id = setTimeout(run, delay);
+        return () => clearTimeout(id);
+      })();
+    this.pendingAt.push(cancelOnce);
   }
 
   private clearTimers() {
-    for (const id of this.timerIds) clearTimeout(id);
-    this.timerIds = [];
+    const pending = this.pendingAt;
+    this.pendingAt = [];
+    for (const cancel of pending) cancel();
   }
 }
