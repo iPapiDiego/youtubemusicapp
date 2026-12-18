@@ -362,7 +362,9 @@ function initTheme(win: BrowserWindow) {
   }
 
   win.webContents.once('did-finish-load', () => {
-    if (is.dev()) {
+    // DevTools are on demand only: the menu and the electron-debug shortcuts
+    // still toggle them, and GLASSY_OPEN_DEVTOOLS=1 opens them at startup.
+    if (process.env.GLASSY_OPEN_DEVTOOLS === '1') {
       console.debug(LoggerPrefix, t('main.console.did-finish-load.dev-tools'));
       win.webContents.openDevTools();
     }

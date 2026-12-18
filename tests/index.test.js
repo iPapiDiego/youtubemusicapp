@@ -9,13 +9,22 @@ const appPath = path.resolve(import.meta.dirname, '..');
 const musicUrl = 'https://music.youtube.com';
 const consentUrl = 'https://consent.youtube.com';
 
-for (const nodeEnv of ['test', 'production']) {
-  test(`App launches with scriptable Picture-in-Picture (${nodeEnv})`, async () => {
+// DevTools only open on their own when GLASSY_OPEN_DEVTOOLS=1 is set; every
+// other launch (including NODE_ENV=test) must leave them closed.
+for (const [nodeEnv, openDevTools] of [
+  ['test', false],
+  ['production', false],
+  ['test', true],
+]) {
+  const label = openDevTools ? `${nodeEnv}, GLASSY_OPEN_DEVTOOLS=1` : nodeEnv;
+  test(`App launches with scriptable Picture-in-Picture (${label})`, async () => {
     const userDataDir = await fs.mkdtemp(
       path.join(os.tmpdir(), `glassy-music-test-${nodeEnv}-`),
     );
     const env = { ...process.env, NODE_ENV: nodeEnv };
     delete env.ELECTRON_RUN_AS_NODE;
+    delete env.GLASSY_OPEN_DEVTOOLS;
+    if (openDevTools) env.GLASSY_OPEN_DEVTOOLS = '1';
 
     try {
       // Isolate userData per launch so a Service Worker persisted by an earlier
@@ -101,6 +110,24 @@ for (const nodeEnv of ['test', 'production']) {
           reusesWindow: true,
           nodeIntegration: 'undefined',
         });
+
+        // The app's own did-finish-load listener was registered first, so by
+        // the time this one runs it has already decided whether to open them.
+        await browserWindow.evaluate(
+          (win) =>
+            new Promise((resolve) => {
+              if (win.webContents.isLoading()) {
+                win.webContents.once('did-finish-load', () => resolve());
+              } else {
+                resolve();
+              }
+            }),
+        );
+        await expect
+          .poll(() =>
+            browserWindow.evaluate((win) => win.webContents.isDevToolsOpened()),
+          )
+          .toBe(openDevTools);
       } finally {
         await app.close();
       }
