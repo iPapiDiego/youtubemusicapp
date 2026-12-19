@@ -2,8 +2,8 @@ appId: "glassy-music-nankill"
 productName: "Glassy Music"
 publish:
   provider: github
-  owner: NanKillBro
-  repo: glassy-music-nankill
+  owner: iPapiDiego
+  repo: youtubemusicapp
 files:
   - '!*'
   - dist
