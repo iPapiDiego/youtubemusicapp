@@ -33,6 +33,7 @@ const readableConfigKeys = new Set([
   'options.likeButtons',
   'options.removeUpgradeButton',
   'options.startingPage',
+  'options.startPaused',
   'options.swapLikeButtonsOrder',
   'plugins.transparent-player.opacity',
 ]);

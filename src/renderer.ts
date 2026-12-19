@@ -22,6 +22,10 @@ import {
 import { startingPages } from './providers/extracted-data';
 import { setupFullscreenLyricsNotice } from './providers/fullscreen-lyrics-notice';
 import { setupSongInfo } from './providers/song-info-front';
+import {
+  installStartPaused,
+  notifyStartPausedUserIntent,
+} from './providers/start-paused';
 import { setupVideoSurfaceKeeper } from './providers/video-surface-keeper-front';
 
 import type { MusicPlayer } from '@/types/music-player';
@@ -128,6 +132,11 @@ const registerPlayerApi = (playerApi: Element & MusicPlayer) => {
 
   // Inject song-info provider
   setupSongInfo(playerApi);
+  // Start paused: the first song of the app session stays paused (opt-out via
+  // options.startPaused; undefined in older config files counts as enabled).
+  if (window.mainConfig.get('options.startPaused') ?? true) {
+    installStartPaused(playerApi);
+  }
   if (playerApi.getPlayerResponse?.()?.videoDetails?.videoId) {
     firstDataLoaded = true;
   } else {
@@ -205,12 +214,14 @@ async function onApiLoaded() {
     }
   });
   window.ipcRenderer.on('peard:play', (_) => {
+    notifyStartPausedUserIntent();
     api?.playVideo();
   });
   window.ipcRenderer.on('peard:pause', (_) => {
     api?.pauseVideo();
   });
   window.ipcRenderer.on('peard:toggle-play', (_) => {
+    notifyStartPausedUserIntent();
     if (api?.getPlayerState() === 2) api?.playVideo();
     else api?.pauseVideo();
   });

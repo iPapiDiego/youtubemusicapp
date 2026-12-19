@@ -55,6 +55,7 @@ export interface DefaultConfig {
     autoResetAppCache: boolean;
     diskCacheSizeMB: DiskCacheSizeMB;
     resumeOnStart: boolean;
+    startPaused: boolean;
     artworkResolution?: 'low' | 'medium' | 'high';
     likeButtons: string;
     swapLikeButtonsOrder: boolean;
@@ -104,6 +105,9 @@ export const defaultConfig: DefaultConfig = {
     autoResetAppCache: false,
     diskCacheSizeMB: DEFAULT_DISK_CACHE_SIZE_MB,
     resumeOnStart: true,
+    // Read sites treat undefined as true (existing config files are not
+    // back-filled with defaults, see artworkResolution note below).
+    startPaused: true,
     // Optional, not just defaulted: get() never falls back to defaults for
     // existing config files (see disableSplash note), so read sites must
     // treat undefined as 'medium'.
