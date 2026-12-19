@@ -770,6 +770,14 @@
       },
       "name": "Notifications"
     },
+    "page-cache": {
+      "description": "Cache YouTube Music browse pages (Home, Explore, Library) with stale-while-revalidate and idle prefetch",
+      "menu": {
+        "clear-cache": "Clear page cache",
+        "prefetch": "Prefetch pages on idle"
+      },
+      "name": "Page cache"
+    },
     "performance-improvement": {
       "description": "Improve performance by enabling experimental scripts",
       "menu": {

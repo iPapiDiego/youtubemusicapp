@@ -1,0 +1,836 @@
+export interface PageCacheRecord {
+  key: string;
+  body: string;
+  size: number;
+  createdAt: number;
+  lastUsedAt: number;
+}
+
+export interface PageCacheMeta {
+  key: string;
+  size: number;
+  createdAt: number;
+  lastUsedAt: number;
+}
+
+export interface PageCacheStorage {
+  get(key: string): Promise<PageCacheRecord | undefined>;
+  put(record: PageCacheRecord): Promise<void>;
+  touch(key: string, lastUsedAt: number): Promise<void>;
+  delete(key: string): Promise<void>;
+  entries(): Promise<PageCacheMeta[]>;
+  clear(): Promise<void>;
+}
+
+export interface PageCacheDocumentLike {
+  documentElement?: { hasAttribute(name: string): boolean } | null;
+}
+
+export interface PageCacheYtcfg {
+  get?: (key: string) => unknown;
+  data_?: Record<string, unknown>;
+}
+
+export interface PageCacheControl {
+  clearCache(): Promise<void>;
+  setPrefetch(enabled: boolean): void;
+  dispose(): void;
+}
+
+export interface PageCacheWindowLike {
+  location?: { href?: string };
+  document?: PageCacheDocumentLike;
+  fetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+  Response?: typeof Response;
+  indexedDB?: IDBFactory;
+  ytcfg?: PageCacheYtcfg;
+  requestIdleCallback?: (
+    callback: () => void,
+    options?: { timeout?: number },
+  ) => number;
+  __pageCacheControl?: PageCacheControl;
+}
+
+export interface PageCacheEnv {
+  window?: PageCacheWindowLike;
+  document?: PageCacheDocumentLike;
+  indexedDB?: IDBFactory;
+  fetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
+  requestIdleCallback?: (
+    callback: () => void,
+    options?: { timeout?: number },
+  ) => number;
+  setTimeout?: (handler: () => void, timeout?: number) => unknown;
+  now?: () => number;
+  storage?: PageCacheStorage;
+  getAccountId?: () => string | null;
+  baseHref?: string;
+}
+
+export interface PageCacheInit {
+  prefetch?: boolean;
+}
+
+export interface PageCacheHandle {
+  clearCache(): Promise<void>;
+  dispose(): void;
+  isEligibleBrowse(url: string, method: string, bodyText: string): boolean;
+  buildCacheKey(
+    body: Record<string, unknown>,
+    accountId: string | null | undefined,
+  ): string | null;
+  isExpired(entry: { createdAt: number }, at: number): boolean;
+  selectLruEvictions(entries: PageCacheMeta[], maxBytes: number): string[];
+  setPrefetch(enabled: boolean): void;
+  runPrefetch(): Promise<void>;
+  waitForPending(): Promise<void>;
+  storage: PageCacheStorage;
+  maxCacheBytes: number;
+  maxEntryAgeMs: number;
+  prefetchBrowseIds: string[];
+}
+
+export function installPageCache(
+  env?: PageCacheEnv,
+  init?: PageCacheInit,
+): PageCacheHandle {
+  const MAX_CACHE_BYTES = 100 * 1024 * 1024;
+  const MAX_ENTRY_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+  const PREFETCH_INTERVAL_MS = 30 * 60 * 1000;
+  const PREFETCH_BROWSE_IDS = [
+    'FEmusic_home',
+    'FEmusic_explore',
+    'FEmusic_library_landing',
+  ];
+  const DB_NAME = 'glassy-page-cache';
+  const STORE_NAME = 'pages';
+  const BROWSE_PATH = '/youtubei/v1/browse';
+
+  const win = (env && env.window
+    ? env.window
+    : globalThis) as unknown as PageCacheWindowLike;
+  const doc = env?.document ?? win.document;
+  const now =
+    env && typeof env.now === 'function' ? env.now : () => Date.now();
+
+  const locationHref =
+    env && typeof env.baseHref === 'string' && env.baseHref
+      ? env.baseHref
+      : typeof win.location?.href === 'string' && win.location.href
+        ? win.location.href
+        : 'https://music.youtube.com/';
+  let baseOrigin = 'https://music.youtube.com';
+  try {
+    baseOrigin = new URL(locationHref).origin;
+  } catch {}
+
+  const createIdbStorage = (
+    factory: IDBFactory | undefined,
+  ): PageCacheStorage => {
+    let dbPromise: Promise<IDBDatabase> | null = null;
+    const openDb = (): Promise<IDBDatabase> => {
+      if (!factory) return Promise.reject(new Error('IndexedDB unavailable'));
+      if (!dbPromise) {
+        dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+          const request = factory.open(DB_NAME, 1);
+          request.onupgradeneeded = () => {
+            const db = request.result;
+            if (!db.objectStoreNames.contains(STORE_NAME)) {
+              db.createObjectStore(STORE_NAME, { keyPath: 'key' });
+            }
+          };
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () =>
+            reject(request.error ?? new Error('IndexedDB open failed'));
+          request.onblocked = () => reject(new Error('IndexedDB blocked'));
+        });
+        dbPromise.catch(() => {
+          dbPromise = null;
+        });
+      }
+      return dbPromise;
+    };
+
+    const run = async <T>(
+      mode: IDBTransactionMode,
+      op: (store: IDBObjectStore) => IDBRequest | null,
+    ): Promise<T | undefined> => {
+      const db = await openDb();
+      return await new Promise<T | undefined>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, mode);
+        const store = tx.objectStore(STORE_NAME);
+        let result: T | undefined;
+        const request = op(store);
+        if (request) {
+          request.onsuccess = () => {
+            result = request.result as T;
+          };
+        }
+        tx.oncomplete = () => resolve(result);
+        tx.onerror = () =>
+          reject(tx.error ?? new Error('IndexedDB transaction failed'));
+        tx.onabort = () =>
+          reject(tx.error ?? new Error('IndexedDB transaction aborted'));
+      });
+    };
+
+    return {
+      async get(key) {
+        try {
+          return await run<PageCacheRecord>('readonly', (store) =>
+            store.get(key),
+          );
+        } catch {
+          return undefined;
+        }
+      },
+      async put(record) {
+        try {
+          await run<void>('readwrite', (store) => store.put(record));
+        } catch {}
+      },
+      async touch(key, lastUsedAt) {
+        try {
+          const db = await openDb();
+          await new Promise<void>((resolve, reject) => {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            const store = tx.objectStore(STORE_NAME);
+            const request = store.get(key);
+            request.onsuccess = () => {
+              const record = request.result as PageCacheRecord | undefined;
+              if (record) {
+                record.lastUsedAt = lastUsedAt;
+                store.put(record);
+              }
+            };
+            tx.oncomplete = () => resolve();
+            tx.onerror = () =>
+              reject(tx.error ?? new Error('IndexedDB transaction failed'));
+            tx.onabort = () =>
+              reject(tx.error ?? new Error('IndexedDB transaction aborted'));
+          });
+        } catch {}
+      },
+      async delete(key) {
+        try {
+          await run<void>('readwrite', (store) => store.delete(key));
+        } catch {}
+      },
+      async entries() {
+        try {
+          const records = await run<PageCacheRecord[]>('readonly', (store) =>
+            store.getAll(),
+          );
+          return (records ?? []).map((record) => ({
+            key: record.key,
+            size: record.size,
+            createdAt: record.createdAt,
+            lastUsedAt: record.lastUsedAt,
+          }));
+        } catch {
+          return [];
+        }
+      },
+      async clear() {
+        try {
+          await run<void>('readwrite', (store) => store.clear());
+        } catch {}
+      },
+    };
+  };
+
+  const storage =
+    env?.storage ?? createIdbStorage(env?.indexedDB ?? win.indexedDB);
+
+  const byteSize = (text: string): number => {
+    try {
+      if (typeof TextEncoder === 'function') {
+        return new TextEncoder().encode(text).length;
+      }
+    } catch {}
+    return text.length;
+  };
+
+  const parseJsonObject = (text: string): Record<string, unknown> | null => {
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, unknown>;
+      }
+    } catch {}
+    return null;
+  };
+
+  const isValidJson = (text: string): boolean => {
+    try {
+      JSON.parse(text);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const cloneJsonRecord = (
+    record: Record<string, unknown>,
+  ): Record<string, unknown> => {
+    try {
+      const copy: unknown = JSON.parse(JSON.stringify(record));
+      if (copy && typeof copy === 'object' && !Array.isArray(copy)) {
+        return copy as Record<string, unknown>;
+      }
+    } catch {}
+    return {};
+  };
+
+  const isValidBrowseBody = (
+    body: Record<string, unknown> | null,
+  ): body is Record<string, unknown> => {
+    if (!body) return false;
+    if (Object.prototype.hasOwnProperty.call(body, 'continuation')) {
+      return false;
+    }
+    return typeof body.browseId === 'string' && body.browseId.length > 0;
+  };
+
+  const resolveBrowseUrl = (rawUrl: string): URL | null => {
+    let url: URL;
+    try {
+      url = new URL(rawUrl, locationHref);
+    } catch {
+      return null;
+    }
+    if (url.origin !== baseOrigin) return null;
+    const pathname = url.pathname.replace(/\/+$/, '');
+    if (pathname !== BROWSE_PATH) return null;
+    if (url.searchParams.has('continuation')) return null;
+    return url;
+  };
+
+  const isEligibleBrowse = (
+    rawUrl: string,
+    method: string,
+    bodyText: string,
+  ): boolean => {
+    if (String(method || 'GET').toUpperCase() !== 'POST') return false;
+    if (!resolveBrowseUrl(rawUrl)) return false;
+    if (typeof bodyText !== 'string' || bodyText.length === 0) return false;
+    return isValidBrowseBody(parseJsonObject(bodyText));
+  };
+
+  const buildCacheKey = (
+    body: Record<string, unknown>,
+    accountId: string | null | undefined,
+  ): string | null => {
+    if (typeof accountId !== 'string' || accountId.length === 0) return null;
+    if (!isValidBrowseBody(body)) return null;
+    let client: Record<string, unknown> | null = null;
+    if (
+      body.context &&
+      typeof body.context === 'object' &&
+      !Array.isArray(body.context)
+    ) {
+      const clientValue = (body.context as Record<string, unknown>).client;
+      if (
+        clientValue &&
+        typeof clientValue === 'object' &&
+        !Array.isArray(clientValue)
+      ) {
+        client = clientValue as Record<string, unknown>;
+      }
+    }
+    const hl = client && typeof client.hl === 'string' ? client.hl : '';
+    const gl = client && typeof client.gl === 'string' ? client.gl : '';
+    const params = typeof body.params === 'string' ? body.params : '';
+    return JSON.stringify([
+      'page-cache-v1',
+      accountId,
+      body.browseId,
+      params,
+      hl,
+      gl,
+    ]);
+  };
+
+  const isExpired = (
+    entry: { createdAt: number },
+    at: number,
+  ): boolean => at - entry.createdAt > MAX_ENTRY_AGE_MS;
+
+  const selectLruEvictions = (
+    entries: PageCacheMeta[],
+    maxBytes: number,
+  ): string[] => {
+    let total = 0;
+    for (const entry of entries) total += entry.size;
+    if (total <= maxBytes) return [];
+    const sorted = entries
+      .slice()
+      .sort(
+        (a, b) => a.lastUsedAt - b.lastUsedAt || a.key.localeCompare(b.key),
+      );
+    const evicted: string[] = [];
+    for (const entry of sorted) {
+      if (total <= maxBytes) break;
+      evicted.push(entry.key);
+      total -= entry.size;
+    }
+    return evicted;
+  };
+
+  const pending = new Set<Promise<unknown>>();
+  const track = (promise: Promise<unknown>): void => {
+    pending.add(promise);
+    promise.catch(() => undefined).finally(() => {
+      pending.delete(promise);
+    });
+  };
+
+  let writeQueue: Promise<void> = Promise.resolve();
+  const enqueueWrite = (task: () => Promise<void>): Promise<void> => {
+    const next = writeQueue.then(task).catch(() => undefined);
+    writeQueue = next;
+    return next;
+  };
+
+  const enforceLru = async (): Promise<void> => {
+    const entries = await storage.entries();
+    const evictions = selectLruEvictions(entries, MAX_CACHE_BYTES);
+    for (const key of evictions) {
+      await storage.delete(key);
+    }
+  };
+
+  const writeCache = (key: string, bodyText: string): Promise<void> =>
+    enqueueWrite(async () => {
+      const size = byteSize(bodyText);
+      if (size > MAX_CACHE_BYTES) return;
+      const timestamp = now();
+      try {
+        await storage.put({
+          key,
+          body: bodyText,
+          size,
+          createdAt: timestamp,
+          lastUsedAt: timestamp,
+        });
+      } catch {
+        return;
+      }
+      await enforceLru();
+    });
+
+  const purgeExpired = async (): Promise<void> => {
+    try {
+      const entries = await storage.entries();
+      const timestamp = now();
+      for (const entry of entries) {
+        if (isExpired(entry, timestamp)) {
+          await storage.delete(entry.key);
+        }
+      }
+    } catch {}
+  };
+
+  const readAccountId = (): string | null => {
+    if (env && typeof env.getAccountId === 'function') {
+      try {
+        const value = env.getAccountId();
+        return typeof value === 'string' && value.length > 0 ? value : null;
+      } catch {
+        return null;
+      }
+    }
+    try {
+      const ytcfg = win.ytcfg;
+      if (!ytcfg) return null;
+      let value: unknown;
+      if (typeof ytcfg.get === 'function') value = ytcfg.get('DATASYNC_ID');
+      if ((typeof value !== 'string' || value.length === 0) && ytcfg.data_) {
+        value = ytcfg.data_.DATASYNC_ID;
+      }
+      if (typeof value === 'number') value = String(value);
+      return typeof value === 'string' && value.length > 0 ? value : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const makeJsonResponse = (bodyText: string): Response => {
+    const ResponseCtor =
+      typeof win.Response === 'function' ? win.Response : Response;
+    return new ResponseCtor(bodyText, {
+      status: 200,
+      headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    });
+  };
+
+  const headersToPairs = (headers: unknown): Array<[string, string]> => {
+    const pairs: Array<[string, string]> = [];
+    if (!headers) return pairs;
+    try {
+      if (Array.isArray(headers)) {
+        for (const entry of headers) {
+          if (Array.isArray(entry) && entry.length >= 2) {
+            pairs.push([String(entry[0]), String(entry[1])]);
+          }
+        }
+        return pairs;
+      }
+      if (typeof headers === 'object') {
+        const headerLike = headers as {
+          forEach?: (callback: (value: string, key: string) => void) => void;
+          entries?: () => unknown;
+        };
+        if (
+          typeof headerLike.forEach === 'function' &&
+          typeof headerLike.entries === 'function'
+        ) {
+          headerLike.forEach((value, key) => {
+            pairs.push([String(key), String(value)]);
+          });
+          return pairs;
+        }
+        const record = headers as Record<string, unknown>;
+        for (const key of Object.keys(record)) {
+          const value = record[key];
+          if (typeof value === 'string') pairs.push([key, value]);
+          else if (typeof value === 'number') pairs.push([key, String(value)]);
+        }
+      }
+    } catch {}
+    return pairs;
+  };
+
+  interface RequestLike {
+    url: string;
+    method: string;
+    headers?: unknown;
+    credentials?: RequestCredentials;
+    clone(): { text(): Promise<string> };
+  }
+
+  const isRequestLike = (value: unknown): value is RequestLike => {
+    if (!value || typeof value !== 'object') return false;
+    const candidate = value as { url?: unknown; method?: unknown };
+    return (
+      typeof candidate.url === 'string' && typeof candidate.method === 'string'
+    );
+  };
+
+  const previousFetch = win.fetch;
+  const nativeFetch: (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ) => Promise<Response> =
+    env && typeof env.fetch === 'function'
+      ? env.fetch
+      : (input, init) => {
+          if (typeof previousFetch !== 'function') {
+            return Promise.reject(new Error('fetch unavailable'));
+          }
+          return previousFetch.call(win, input, init);
+        };
+
+  let template: {
+    url: string;
+    headers: Array<[string, string]>;
+    credentials?: RequestCredentials;
+    body: Record<string, unknown>;
+  } | null = null;
+  let prefetchEnabled = init?.prefetch !== false;
+  let lastPrefetchAt = 0;
+  let prefetchScheduled = false;
+  let disposed = false;
+
+  const isWindowVisible = (): boolean => {
+    const root = doc?.documentElement;
+    if (!root || typeof root.hasAttribute !== 'function') return true;
+    return !root.hasAttribute('data-video-surface-detached');
+  };
+
+  const storeJsonText = async (key: string, text: string): Promise<void> => {
+    if (!isValidJson(text)) return;
+    await writeCache(key, text);
+  };
+
+  const runPrefetch = async (): Promise<void> => {
+    if (disposed || !prefetchEnabled || !template) return;
+    if (!isWindowVisible()) return;
+    const startedAt = now();
+    if (startedAt - lastPrefetchAt < PREFETCH_INTERVAL_MS) return;
+    const accountId = readAccountId();
+    if (!accountId) return;
+    lastPrefetchAt = startedAt;
+    const baseBody = cloneJsonRecord(template.body);
+    const baseUrl = template.url;
+    const baseHeaders = template.headers.map(
+      ([key, value]) => [key, value] as [string, string],
+    );
+    const baseCredentials = template.credentials;
+    for (const browseId of PREFETCH_BROWSE_IDS) {
+      if (disposed || !prefetchEnabled || !isWindowVisible()) return;
+      const body = cloneJsonRecord(baseBody);
+      body.browseId = browseId;
+      delete body.params;
+      delete body.continuation;
+      const key = buildCacheKey(body, accountId);
+      if (!key) continue;
+      const requestInit: RequestInit = {
+        method: 'POST',
+        headers: baseHeaders.map(
+          ([headerName, headerValue]) =>
+            [headerName, headerValue] as [string, string],
+        ),
+        body: JSON.stringify(body),
+      };
+      if (baseCredentials) requestInit.credentials = baseCredentials;
+      try {
+        const response = await nativeFetch(baseUrl, requestInit);
+        if (response && response.status === 200) {
+          const text = await response.text();
+          await storeJsonText(key, text);
+        }
+      } catch {}
+    }
+  };
+
+  const schedulePrefetch = (): void => {
+    if (disposed || !prefetchEnabled || prefetchScheduled) return;
+    prefetchScheduled = true;
+    const run = (): void => {
+      prefetchScheduled = false;
+      track(runPrefetch().catch(() => undefined));
+    };
+    try {
+      if (env && typeof env.requestIdleCallback === 'function') {
+        env.requestIdleCallback(run, { timeout: 5000 });
+        return;
+      }
+      if (typeof win.requestIdleCallback === 'function') {
+        win.requestIdleCallback(run, { timeout: 5000 });
+        return;
+      }
+      if (typeof setTimeout === 'function') {
+        setTimeout(run, 2000);
+        return;
+      }
+      prefetchScheduled = false;
+    } catch {
+      prefetchScheduled = false;
+    }
+  };
+
+  const setPrefetch = (enabled: boolean): void => {
+    prefetchEnabled = enabled === true;
+    if (prefetchEnabled) schedulePrefetch();
+  };
+
+  const clearCache = async (): Promise<void> => {
+    try {
+      await storage.clear();
+    } catch {}
+  };
+
+  interface BrowseRequestInfo {
+    url: string;
+    body: Record<string, unknown>;
+    accountId: string;
+    headers: Array<[string, string]>;
+    credentials?: RequestCredentials;
+  }
+
+  const resolveInputUrl = (input: RequestInfo | URL): string => {
+    if (typeof input === 'string') return input;
+    if (input && typeof input === 'object') {
+      const candidate = input as { url?: unknown; href?: unknown };
+      if (typeof candidate.url === 'string') return candidate.url;
+      if (typeof candidate.href === 'string') return candidate.href;
+    }
+    return '';
+  };
+
+  const inspectBrowseRequest = async (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ): Promise<BrowseRequestInfo | null> => {
+    if (!input) return null;
+    const requestLike = isRequestLike(input) ? input : null;
+    const method = String(
+      init?.method ?? requestLike?.method ?? 'GET',
+    ).toUpperCase();
+    if (method !== 'POST') return null;
+    const rawUrl = requestLike ? requestLike.url : resolveInputUrl(input);
+    const url = resolveBrowseUrl(rawUrl);
+    if (!url) return null;
+    let bodyText: string | null = null;
+    if (init && typeof init.body === 'string') {
+      bodyText = init.body;
+    } else if (requestLike) {
+      try {
+        bodyText = await requestLike.clone().text();
+      } catch {
+        return null;
+      }
+    }
+    if (!bodyText) return null;
+    const body = parseJsonObject(bodyText);
+    if (!isValidBrowseBody(body)) return null;
+    const accountId = readAccountId();
+    if (!accountId) return null;
+    const headersSource =
+      init && init.headers !== undefined ? init.headers : requestLike?.headers;
+    const headers = headersToPairs(headersSource);
+    const credentials = init?.credentials ?? requestLike?.credentials;
+    return { url: url.href, body, accountId, headers, credentials };
+  };
+
+  const captureTemplate = (info: BrowseRequestInfo): void => {
+    template = {
+      url: info.url,
+      headers: info.headers.map(
+        ([key, value]) => [key, value] as [string, string],
+      ),
+      credentials: info.credentials,
+      body: cloneJsonRecord(info.body),
+    };
+  };
+
+  const triggerRevalidate = (
+    input: RequestInfo | URL,
+    init: RequestInit | undefined,
+    key: string,
+  ): void => {
+    let promise: Promise<void>;
+    try {
+      promise = Promise.resolve(nativeFetch(input, init))
+        .then(async (response) => {
+          if (!response || response.status !== 200) return;
+          const text = await response.text();
+          await storeJsonText(key, text);
+        })
+        .catch(() => undefined);
+    } catch {
+      return;
+    }
+    track(promise);
+  };
+
+  const cacheResponseClone = (key: string, response: Response): void => {
+    let cloned: Response;
+    try {
+      cloned = response.clone();
+    } catch {
+      return;
+    }
+    const promise = cloned
+      .text()
+      .then(async (text) => {
+        await storeJsonText(key, text);
+      })
+      .catch(() => undefined);
+    track(promise);
+  };
+
+  const patchedFetch = async (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ): Promise<Response> => {
+    const info = await inspectBrowseRequest(input, init).catch(() => null);
+    if (info) {
+      const key = buildCacheKey(info.body, info.accountId);
+      if (key) {
+        try {
+          captureTemplate(info);
+          schedulePrefetch();
+        } catch {}
+        let entry: PageCacheRecord | undefined;
+        try {
+          entry = await storage.get(key);
+        } catch {
+          entry = undefined;
+        }
+        if (entry && !isExpired(entry, now()) && typeof entry.body === 'string') {
+          try {
+            track(
+              Promise.resolve(storage.touch(key, now())).catch(() => undefined),
+            );
+          } catch {}
+          triggerRevalidate(input, init, key);
+          try {
+            return makeJsonResponse(entry.body);
+          } catch {}
+        } else if (entry) {
+          try {
+            await storage.delete(key);
+          } catch {}
+        }
+        const response = await nativeFetch(input, init);
+        if (response && response.status === 200) {
+          try {
+            cacheResponseClone(key, response);
+          } catch {}
+        }
+        return response;
+      }
+    }
+    return nativeFetch(input, init);
+  };
+
+  let control: PageCacheControl | null = null;
+  const dispose = (): void => {
+    if (disposed) return;
+    disposed = true;
+    try {
+      if (win.fetch === patchedFetch) win.fetch = previousFetch;
+    } catch {}
+    try {
+      if (win.__pageCacheControl === control) {
+        delete win.__pageCacheControl;
+      }
+    } catch {}
+    template = null;
+  };
+  control = { clearCache, setPrefetch, dispose };
+
+  try {
+    if (
+      win.__pageCacheControl &&
+      typeof win.__pageCacheControl.dispose === 'function'
+    ) {
+      win.__pageCacheControl.dispose();
+    }
+  } catch {}
+
+  if (typeof win.fetch === 'function' || (env && typeof env.fetch === 'function')) {
+    try {
+      win.fetch = patchedFetch;
+    } catch {}
+  }
+  try {
+    win.__pageCacheControl = control;
+  } catch {}
+
+  track(purgeExpired().catch(() => undefined));
+  schedulePrefetch();
+
+  return {
+    clearCache,
+    dispose,
+    isEligibleBrowse,
+    buildCacheKey,
+    isExpired,
+    selectLruEvictions,
+    setPrefetch,
+    runPrefetch,
+    waitForPending: async () => {
+      while (pending.size > 0) {
+        await Promise.allSettled(Array.from(pending));
+      }
+      await writeQueue;
+    },
+    storage,
+    maxCacheBytes: MAX_CACHE_BYTES,
+    maxEntryAgeMs: MAX_ENTRY_AGE_MS,
+    prefetchBrowseIds: PREFETCH_BROWSE_IDS.slice(),
+  };
+}

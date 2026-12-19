@@ -706,6 +706,14 @@
       },
       "name": "Notificaciones"
     },
+    "page-cache": {
+      "description": "Guarda en caché las páginas browse de YouTube Music (Inicio, Explorar, Biblioteca) con stale-while-revalidate y precarga en reposo",
+      "menu": {
+        "clear-cache": "Vaciar caché de páginas",
+        "prefetch": "Precargar páginas en reposo"
+      },
+      "name": "Caché de páginas"
+    },
     "performance-improvement": {
       "description": "Mejore el rendimiento habilitando scripts experimentales",
       "name": "Mejora del rendimiento [Beta]"
