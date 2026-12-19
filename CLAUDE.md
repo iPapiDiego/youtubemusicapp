@@ -28,7 +28,10 @@
 
 ## Plataformas y empaquetado
 - Objetivo: macOS (arm64 y x64) y Linux (x64). Windows queda aplazado.
-- CI (`.github/workflows/build.yml`) en `main` (push y `workflow_dispatch`): macOS + Ubuntu, sin Windows; typecheck, build, empaquetado con `electron-builder -p never` y artefactos de `./pack`. No publica releases ni usa `GH_TOKEN`.
+- CI (`.github/workflows/build.yml`): en `main` (push y `workflow_dispatch`) hace typecheck, build y empaquetado con `electron-builder -p never` (macOS: dmg x64/arm64; Ubuntu: AppImage, deb, rpm y tar.gz x64) y sube artefactos de `./pack`; no publica releases. En push de tag `v*` el job `release` publica una GitHub Release (no draft) con `gh release create` y `contents: write`.
+- Nombres fijos de las releases (`electron-builder.yml`, `artifactName` por target): `YouTube-Music-arm64.dmg`, `YouTube-Music-x64.dmg`, `YouTube-Music-amd64.deb`, `YouTube-Music-x86_64.rpm`, `YouTube-Music-x86_64.AppImage`, `YouTube-Music-linux-x64.tar.gz`, más `latest-mac.yml` y `latest-linux.yml` para electron-updater.
+- Script de instalación Linux: `scripts/install-linux.sh` (x86_64; `--appimage` fuerza AppImage; `apt` → .deb, `dnf`/`zypper` → .rpm, resto → AppImage en `~/Applications` con entrada `.desktop`); descarga de `releases/latest/download/<nombre fijo>` y usa `sudo` solo para el gestor de paquetes.
+- Auto-actualizador: `publish` apunta a `iPapiDiego/youtubemusicapp`; `autoDownload = false`, solo avisa y abre la página de la release. En macOS (sin firma) no intenta instalar; en Linux solo se comprueba en AppImage (`latest-linux.yml`).
 - Scripts de `package.json`: `dist:mac` (dmg x64), `dist:mac:arm64` (dmg arm64), `dist:linux` (AppImage, deb, rpm y tar.gz), `dist:linux:deb-arm64` y `dist:linux:rpm-arm64`.
 - `appId` no se toca (`glassy-music-nankill`). `StartupWMClass` es `glassymusic.nankill`, igual que `app.setName` y el switch `--class` de Linux en `src/index.ts` y `desktopName` en `package.json`.
 

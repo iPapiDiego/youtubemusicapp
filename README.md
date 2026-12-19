@@ -1,12 +1,49 @@
-## Sobre este fork (youtubemusicapp)
+# YouTube Music
 
-Fork público de [glassy-music-nankill](https://github.com/NanKillBro/glassy-music-nankill) con mejoras de rendimiento y seguridad. Está basado en [pear-desktop](https://github.com/pear-devs/pear-desktop) (MIT/GPL) y en el tema Glassy de NanKillBro, que se apoya en [shaders-glassy](https://github.com/NanKillBro/shaders-glassy) y [better-lyrics-glassy](https://github.com/NanKillBro/better-lyrics-glassy).
+YouTube Music para escritorio (macOS y Linux): fork personal de [pear-desktop](https://github.com/pear-devs/pear-desktop) con tema Glassy, caché de páginas, fondo animado fluido y mejoras de rendimiento y seguridad. Está basado en [glassy-music-nankill](https://github.com/NanKillBro/glassy-music-nankill) y en el tema Glassy de NanKillBro, que se apoya en [shaders-glassy](https://github.com/NanKillBro/shaders-glassy) y [better-lyrics-glassy](https://github.com/NanKillBro/better-lyrics-glassy).
+
+## Instalación
+
+### macOS
+
+Descarga el instalador desde [Releases](https://github.com/iPapiDiego/youtubemusicapp/releases):
+
+- Apple Silicon: [`YouTube-Music-arm64.dmg`](https://github.com/iPapiDiego/youtubemusicapp/releases/latest/download/YouTube-Music-arm64.dmg)
+- Intel: [`YouTube-Music-x64.dmg`](https://github.com/iPapiDiego/youtubemusicapp/releases/latest/download/YouTube-Music-x64.dmg)
+
+La app no está firmada: la primera vez ábrela con clic derecho → **Abrir**; si macOS la bloquea, ve a **Ajustes → Privacidad y seguridad → Abrir igualmente**.
+
+### Linux (x86_64)
+
+Instalación automática con un solo comando (detecta `apt`, `dnf` o `zypper` y elige `.deb`, `.rpm` o AppImage):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/iPapiDiego/youtubemusicapp/main/scripts/install-linux.sh | bash
+```
+
+Para forzar la AppImage en `~/Applications`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/iPapiDiego/youtubemusicapp/main/scripts/install-linux.sh | bash -s -- --appimage
+```
+
+Alternativa manual (archivos en [Releases](https://github.com/iPapiDiego/youtubemusicapp/releases/latest)):
+
+- Debian/Ubuntu/Mint/Pop: descarga [`YouTube-Music-amd64.deb`](https://github.com/iPapiDiego/youtubemusicapp/releases/latest/download/YouTube-Music-amd64.deb) y ejecuta `sudo apt install ./YouTube-Music-amd64.deb`.
+- Fedora/openSUSE: descarga [`YouTube-Music-x86_64.rpm`](https://github.com/iPapiDiego/youtubemusicapp/releases/latest/download/YouTube-Music-x86_64.rpm) y ejecuta `sudo dnf install ./YouTube-Music-x86_64.rpm` (o `sudo zypper install ./YouTube-Music-x86_64.rpm`).
+- AppImage: descarga [`YouTube-Music-x86_64.AppImage`](https://github.com/iPapiDiego/youtubemusicapp/releases/latest/download/YouTube-Music-x86_64.AppImage), dale permiso de ejecución (`chmod +x`) y ábrela.
+- Otros formatos: [`YouTube-Music-linux-x64.tar.gz`](https://github.com/iPapiDiego/youtubemusicapp/releases/latest/download/YouTube-Music-linux-x64.tar.gz).
+
+**Windows:** aplazado por ahora.
 
 ### Resumen de cambios
 
-- **Rendimiento:** fondo animado generado a partir de la carátula a 60/30 fps, pausa de la animación al ocultar la ventana (sin cortar el audio), crossfade de pistas en el reloj de audio y carga bajo demanda de recursos.
+- **Rendimiento:** fondo animado generado a partir de la carátula a 60 fps con música (30 fps en reposo), pausa de la animación al ocultar la ventana (sin cortar el audio), crossfade de pistas en el reloj de audio y carga bajo demanda de recursos.
+- **Caché de páginas:** Inicio, Explorar y playlists se abren al instante; tamaño de caché configurable de 512 MB a 10 GB. El audio nunca se cachea.
+- **Fondo animado:** presente en todas las vistas, sin pantallazos negros al cambiar de vista.
 - **Seguridad:** navegación, IPC y permisos centralizados en `src/security/`; los servidores locales escuchan solo en `127.0.0.1`.
 - **Modo sin videoclip:** la app reproduce solo el audio y muestra la carátula como fondo en lugar del videoclip.
+- **CI y releases:** compilación y publicación automática para macOS (arm64 y x64) y Linux (deb, rpm, AppImage y tar.gz).
 
 ### Clonar y compilar
 
@@ -22,6 +59,8 @@ npx pnpm@12.29.0 build
 > **Aviso:** este proyecto no está afiliado, patrocinado ni respaldado por Google LLC ni YouTube. "YouTube Music" y las marcas relacionadas pertenecen a sus respectivos propietarios.
 
 ---
+
+> **Parte heredada:** las secciones siguientes provienen del proyecto original de NanKill (`glassy-music-nankill`). Los enlaces de Releases y Actions de "How to use?" apuntan a este fork y los créditos originales se mantienen.
 
 <div align="center">
 
@@ -66,8 +105,8 @@ This version includes heavy visual customization. **It is not recommended for ve
 
 ### How to use?
 
-- **🚀 Stable Release (Recommended):** You can download the pre-compiled version directly from the **[Releases](https://github.com/NanKillBro/glassy-music-nankill/releases)** page. 
-- **🛠️ Latest Experimental:** You can download the latest automated build artifacts from **[GitHub Actions](https://github.com/NanKillBro/glassy-music-nankill/actions)**, or build it from source yourself by following the [Build](#build) section.
+- **🚀 Stable Release (Recommended):** You can download the pre-compiled version directly from the **[Releases](https://github.com/iPapiDiego/youtubemusicapp/releases)** page. 
+- **🛠️ Latest Experimental:** You can download the latest automated build artifacts from **[GitHub Actions](https://github.com/iPapiDiego/youtubemusicapp/actions)**, or build it from source yourself by following the [Build](#build) section.
 - **🐧 Arch Linux (AUR):** You can install the experimental package from AUR using `yay` or `paru`: `yay -S glassy-music-nankill-git` (or `paru -S glassy-music-nankill-git`). Note: A stable package is currently unavailable.
 
 ---
