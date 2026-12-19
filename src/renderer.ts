@@ -190,6 +190,7 @@ async function onApiLoaded() {
     );
 
   window.ipcRenderer.on('peard:previous-video', () => {
+    notifyStartPausedUserIntent();
     const button =
       document.querySelector<HTMLElement>('.previous-button.ytmusic-player-bar') ??
       document.querySelector<HTMLElement>(
@@ -202,6 +203,7 @@ async function onApiLoaded() {
     }
   });
   window.ipcRenderer.on('peard:next-video', () => {
+    notifyStartPausedUserIntent();
     const button =
       document.querySelector<HTMLElement>('.next-button.ytmusic-player-bar') ??
       document.querySelector<HTMLElement>(
@@ -225,8 +227,14 @@ async function onApiLoaded() {
     if (api?.getPlayerState() === 2) api?.playVideo();
     else api?.pauseVideo();
   });
-  window.ipcRenderer.on('peard:seek-to', (_, t: number) => api!.seekTo(t));
-  window.ipcRenderer.on('peard:seek-by', (_, t: number) => api!.seekBy(t));
+  window.ipcRenderer.on('peard:seek-to', (_, t: number) => {
+    notifyStartPausedUserIntent();
+    api!.seekTo(t);
+  });
+  window.ipcRenderer.on('peard:seek-by', (_, t: number) => {
+    notifyStartPausedUserIntent();
+    api!.seekBy(t);
+  });
   window.ipcRenderer.on('peard:shuffle', (_, target?: boolean) => {
     const playerBar = document.querySelector<
       HTMLElement & { queue: { shuffle: () => void } }
@@ -441,6 +449,7 @@ async function onApiLoaded() {
     });
   });
   window.ipcRenderer.on('peard:set-queue-index', (_, index: number) => {
+    notifyStartPausedUserIntent();
     const queue = document.querySelector<QueueElement>('#queue');
     queue?.dispatch({
       type: 'SET_INDEX',
