@@ -69,13 +69,13 @@ jobs:
           name: build-${{ matrix.os }}
           retention-days: 7
           path: |
-            pack/**/*.dmg
-            pack/**/*.AppImage
-            pack/**/*.deb
-            pack/**/*.rpm
-            pack/**/*.tar.gz
-            pack/**/*.yml
-            pack/**/*.blockmap
+            pack/*.dmg
+            pack/*.AppImage
+            pack/*.deb
+            pack/*.rpm
+            pack/*.tar.gz
+            pack/*.yml
+            pack/*.blockmap
           if-no-files-found: error
 
   release:
@@ -101,8 +101,16 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          files=()
+          while IFS= read -r -d '' file; do
+            files+=("$file")
+          done < <(find release-files -maxdepth 1 -type f -print0 | sort -z)
+          if [ "${#files[@]}" -eq 0 ]; then
+            echo "No hay archivos para publicar" >&2
+            exit 1
+          fi
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
             --title "YouTube Music $GITHUB_REF_NAME" \
             --notes "YouTube Music $GITHUB_REF_NAME para macOS (arm64 y x64) y Linux (deb amd64, rpm x86_64, AppImage x86_64 y tar.gz x64)." \
-            release-files/*
+            "${files[@]}"
