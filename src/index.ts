@@ -59,6 +59,11 @@ import {
   handleProtocol,
   setupProtocolHandler,
 } from '@/providers/protocol-handler';
+import {
+  createRevealGate,
+  INTERFACE_MOUNTED_PROBE,
+  pollUntilInterfaceReady,
+} from '@/providers/reveal-gate';
 import { flushSongUrl, setupSongInfo } from '@/providers/song-info';
 import {
   closeSplashWindow,
@@ -689,7 +694,30 @@ async function createMainWindow() {
     closeSplashWindow();
   };
 
-  win.once('ready-to-show', revealMainWindow);
+  // 'ready-to-show' is the first paint, which for YouTube Music is its empty
+  // shell on a black background. With the splash up, the handoff waits until
+  // the page says its interface is mounted (or a short cap), so the splash is
+  // never followed by a black window. Without the splash, or when starting
+  // hidden to the tray, nothing is waiting on screen: reveal right away.
+  const revealGate = createRevealGate({ reveal: revealMainWindow });
+  win.once('closed', () => revealGate.dispose());
+
+  win.once('ready-to-show', () => {
+    if (!config.get('options.appVisible') || !isSplashOpen()) {
+      revealMainWindow();
+      return;
+    }
+
+    revealGate.start();
+    pollUntilInterfaceReady({
+      probe: () => win.webContents.executeJavaScript(INTERFACE_MOUNTED_PROBE),
+      isStopped: () =>
+        revealGate.revealed ||
+        win.isDestroyed() ||
+        win.webContents.isDestroyed(),
+      onReady: () => revealGate.signal(),
+    });
+  });
 
   // A navigation that stalls paints nothing, so 'ready-to-show' never arrives.
   // Without the splash that has always meant "no window, indefinitely"; with it,
