@@ -1,9 +1,9 @@
 {
   "name": "glassy-music-nankill",
   "desktopName": "glassymusic.nankill",
-  "productName": "Glassy Music",
+  "productName": "YouTube Music",
   "version": "4.4.0",
-  "description": "Glassy Music is extension for music player",
+  "description": "YouTube Music is extension for music player",
   "main": "./dist/main/index.js",
   "type": "module",
   "license": "GPL-3.0",

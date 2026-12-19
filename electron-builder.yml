@@ -1,5 +1,5 @@
 appId: "glassy-music-nankill"
-productName: "Glassy Music"
+productName: "YouTube Music"
 publish:
   provider: github
   owner: iPapiDiego
@@ -90,7 +90,7 @@ linux:
         - x64
         - arm64
 appImage:
-  description: "Glassy Music is extension for music player "
+  description: "YouTube Music is extension for music player "
   category: AudioVideo
 deb:
   depends:
