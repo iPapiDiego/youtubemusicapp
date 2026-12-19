@@ -42,6 +42,7 @@ export interface PageCacheWindowLike {
   document?: PageCacheDocumentLike;
   fetch?: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
   Response?: typeof Response;
+  DecompressionStream?: typeof DecompressionStream;
   indexedDB?: IDBFactory;
   ytcfg?: PageCacheYtcfg;
   requestIdleCallback?: (
@@ -506,8 +507,158 @@ export function installPageCache(
     method: string;
     headers?: unknown;
     credentials?: RequestCredentials;
-    clone(): { text(): Promise<string> };
+    clone(): {
+      text(): Promise<string>;
+      arrayBuffer?: () => Promise<ArrayBuffer>;
+    };
   }
+
+  type CompressionFormat = 'gzip' | 'deflate';
+
+  const getDecompressionStreamCtor = (): typeof DecompressionStream | null => {
+    const windowCtor = (
+      win as unknown as { DecompressionStream?: unknown }
+    ).DecompressionStream;
+    if (typeof windowCtor === 'function') {
+      return windowCtor as typeof DecompressionStream;
+    }
+    if (typeof DecompressionStream === 'function') {
+      return DecompressionStream;
+    }
+    return null;
+  };
+
+  const headerValue = (
+    headers: Array<[string, string]>,
+    name: string,
+  ): string | null => {
+    const target = name.toLowerCase();
+    const values: string[] = [];
+    for (const [key, value] of headers) {
+      if (key.toLowerCase() === target) values.push(value);
+    }
+    return values.length > 0 ? values.join(',') : null;
+  };
+
+  const parseContentEncoding = (
+    headers: Array<[string, string]>,
+  ): CompressionFormat[] | 'unsupported' | null => {
+    const raw = headerValue(headers, 'content-encoding');
+    if (raw === null) return null;
+    const tokens = raw
+      .split(',')
+      .map((token) => token.trim().toLowerCase())
+      .filter((token) => token.length > 0 && token !== 'identity');
+    const formats: CompressionFormat[] = [];
+    for (const token of tokens) {
+      if (token === 'gzip' || token === 'x-gzip') formats.push('gzip');
+      else if (token === 'deflate') formats.push('deflate');
+      else return 'unsupported';
+    }
+    return formats;
+  };
+
+  const inflateBytes = async (
+    bytes: Uint8Array,
+    format: CompressionFormat,
+  ): Promise<Uint8Array | null> => {
+    const Ctor = getDecompressionStreamCtor();
+    if (!Ctor) return null;
+    try {
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes);
+      const source = new Blob([copy]).stream();
+      const stream = source.pipeThrough(new Ctor(format));
+      const buffer = await new Response(stream).arrayBuffer();
+      return new Uint8Array(buffer);
+    } catch {
+      return null;
+    }
+  };
+
+  const decodeBodyBytes = async (
+    bytes: Uint8Array,
+    encodings: CompressionFormat[] | null,
+  ): Promise<Uint8Array | null> => {
+    let decodings: CompressionFormat[];
+    if (encodings && encodings.length > 0) {
+      decodings = encodings;
+    } else if (bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
+      decodings = ['gzip'];
+    } else {
+      decodings = [];
+    }
+    let current = bytes;
+    for (let index = decodings.length - 1; index >= 0; index -= 1) {
+      const inflated = await inflateBytes(current, decodings[index]);
+      if (!inflated) return null;
+      current = inflated;
+    }
+    return current;
+  };
+
+  const decodeBodyText = (bytes: Uint8Array): string => {
+    if (typeof TextDecoder === 'function') {
+      return new TextDecoder().decode(bytes);
+    }
+    let text = '';
+    for (let index = 0; index < bytes.length; index += 1) {
+      text += String.fromCharCode(bytes[index]);
+    }
+    return text;
+  };
+
+  const extractRequestBody = async (
+    init: RequestInit | undefined,
+    requestLike: RequestLike | null,
+    needsBytes: boolean,
+  ): Promise<{ bytes: Uint8Array } | { text: string } | null> => {
+    const initBody = init?.body;
+    if (initBody !== undefined && initBody !== null) {
+      if (typeof initBody === 'string') {
+        if (!needsBytes) return { text: initBody };
+        if (typeof TextEncoder !== 'function') return null;
+        return { bytes: new TextEncoder().encode(initBody) };
+      }
+      if (initBody instanceof ArrayBuffer) {
+        return { bytes: new Uint8Array(initBody) };
+      }
+      if (ArrayBuffer.isView(initBody)) {
+        return {
+          bytes: new Uint8Array(
+            initBody.buffer,
+            initBody.byteOffset,
+            initBody.byteLength,
+          ),
+        };
+      }
+      if (typeof Blob === 'function' && initBody instanceof Blob) {
+        try {
+          return { bytes: new Uint8Array(await initBody.arrayBuffer()) };
+        } catch {
+          return null;
+        }
+      }
+      if (
+        typeof URLSearchParams === 'function' &&
+        initBody instanceof URLSearchParams
+      ) {
+        return { text: initBody.toString() };
+      }
+      return null;
+    }
+    if (!requestLike) return null;
+    try {
+      const cloned = requestLike.clone();
+      if (typeof cloned.arrayBuffer === 'function') {
+        return { bytes: new Uint8Array(await cloned.arrayBuffer()) };
+      }
+      const text = await cloned.text();
+      return { text };
+    } catch {
+      return null;
+    }
+  };
 
   const isRequestLike = (value: unknown): value is RequestLike => {
     if (!value || typeof value !== 'object') return false;
@@ -563,9 +714,14 @@ export function installPageCache(
     lastPrefetchAt = startedAt;
     const baseBody = cloneJsonRecord(template.body);
     const baseUrl = template.url;
-    const baseHeaders = template.headers.map(
-      ([key, value]) => [key, value] as [string, string],
-    );
+    const baseHeaders = template.headers
+      .filter(([key]) => {
+        const normalized = key.toLowerCase();
+        return (
+          normalized !== 'content-encoding' && normalized !== 'content-length'
+        );
+      })
+      .map(([key, value]) => [key, value] as [string, string]);
     const baseCredentials = template.credentials;
     for (const browseId of PREFETCH_BROWSE_IDS) {
       if (disposed || !prefetchEnabled || !isWindowVisible()) return;
@@ -662,24 +818,30 @@ export function installPageCache(
     const rawUrl = requestLike ? requestLike.url : resolveInputUrl(input);
     const url = resolveBrowseUrl(rawUrl);
     if (!url) return null;
-    let bodyText: string | null = null;
-    if (init && typeof init.body === 'string') {
-      bodyText = init.body;
-    } else if (requestLike) {
-      try {
-        bodyText = await requestLike.clone().text();
-      } catch {
-        return null;
-      }
+    const headersSource =
+      init && init.headers !== undefined ? init.headers : requestLike?.headers;
+    const headers = headersToPairs(headersSource);
+    const encodings = parseContentEncoding(headers);
+    if (encodings === 'unsupported') return null;
+    const extracted = await extractRequestBody(
+      init,
+      requestLike,
+      Boolean(encodings && encodings.length > 0),
+    );
+    if (!extracted) return null;
+    let bodyText: string;
+    if ('text' in extracted) {
+      bodyText = extracted.text;
+    } else {
+      const decoded = await decodeBodyBytes(extracted.bytes, encodings);
+      if (!decoded) return null;
+      bodyText = decodeBodyText(decoded);
     }
     if (!bodyText) return null;
     const body = parseJsonObject(bodyText);
     if (!isValidBrowseBody(body)) return null;
     const accountId = readAccountId();
     if (!accountId) return null;
-    const headersSource =
-      init && init.headers !== undefined ? init.headers : requestLike?.headers;
-    const headers = headersToPairs(headersSource);
     const credentials = init?.credentials ?? requestLike?.credentials;
     return { url: url.href, body, accountId, headers, credentials };
   };

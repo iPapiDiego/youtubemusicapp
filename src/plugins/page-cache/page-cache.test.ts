@@ -1,3 +1,5 @@
+import { deflateSync, gzipSync } from 'node:zlib';
+
 import { expect, test } from '@playwright/test';
 
 import {
@@ -495,4 +497,249 @@ test('prefetch skips while the window is hidden', async () => {
   await harness.handle.runPrefetch();
   await harness.handle.waitForPending();
   expect(calls).toBe(0);
+});
+
+const compressedBrowseBody = (params: string) => ({
+  browseId: 'FEmusic_home',
+  params,
+  context: { client: { hl: 'es', gl: 'MX' } },
+});
+
+const toArrayBufferBytes = (buffer: Uint8Array): Uint8Array<ArrayBuffer> => {
+  const bytes = new Uint8Array(buffer.byteLength);
+  bytes.set(buffer);
+  return bytes;
+};
+
+const gzipBytes = (raw: string): Uint8Array<ArrayBuffer> =>
+  toArrayBufferBytes(gzipSync(raw));
+
+const deflateBytes = (raw: string): Uint8Array<ArrayBuffer> =>
+  toArrayBufferBytes(deflateSync(raw));
+
+type CompressedPayload = Uint8Array<ArrayBuffer> | ArrayBuffer | Blob;
+
+interface CompressedCase {
+  label: string;
+  body: Record<string, unknown>;
+  headers: HeadersInit | undefined;
+  compress: (raw: string) => Uint8Array<ArrayBuffer>;
+  makeBody: (bytes: Uint8Array<ArrayBuffer>) => CompressedPayload;
+  asRequest: boolean;
+}
+
+test('gzip and deflate compressed bodies get a valid key and serve cache hits', async () => {
+  let call = 0;
+  const harness = createHarness({
+    fetchImpl: () => {
+      call += 1;
+      return Promise.resolve(
+        new Response(JSON.stringify({ revision: call }), { status: 200 }),
+      );
+    },
+  });
+  const cases: CompressedCase[] = [
+    {
+      label: 'gzip ArrayBuffer',
+      body: compressedBrowseBody('gzip-array-buffer'),
+      headers: { 'content-encoding': 'gzip' },
+      compress: gzipBytes,
+      makeBody: (bytes) => bytes.buffer,
+      asRequest: false,
+    },
+    {
+      label: 'gzip Blob',
+      body: compressedBrowseBody('gzip-blob'),
+      headers: new Headers({ 'Content-Encoding': 'gzip' }),
+      compress: gzipBytes,
+      makeBody: (bytes) => new Blob([bytes]),
+      asRequest: false,
+    },
+    {
+      label: 'deflate TypedArray',
+      body: compressedBrowseBody('deflate-typed-array'),
+      headers: new Headers({ 'content-encoding': 'deflate' }),
+      compress: deflateBytes,
+      makeBody: (bytes) => bytes,
+      asRequest: false,
+    },
+    {
+      label: 'gzip Request with magic bytes and no header',
+      body: compressedBrowseBody('gzip-request-magic'),
+      headers: undefined,
+      compress: gzipBytes,
+      makeBody: (bytes) => bytes,
+      asRequest: true,
+    },
+  ];
+
+  for (const testCase of cases) {
+    const raw = JSON.stringify(testCase.body);
+    const compressed = testCase.compress(raw);
+    const payload = testCase.makeBody(compressed);
+    const init: RequestInit = {
+      method: 'POST',
+      ...(testCase.headers ? { headers: testCase.headers } : {}),
+      body: payload,
+    };
+    const url = 'https://music.youtube.com/youtubei/v1/browse?alt=json';
+    const requestInput = testCase.asRequest ? new Request(url, init) : url;
+    const requestInit = testCase.asRequest ? undefined : init;
+    const before = call;
+    const first = await harness.windowLike.fetch!(requestInput, requestInit);
+    expect(await first.json(), testCase.label).toEqual({
+      revision: before + 1,
+    });
+    await harness.handle.waitForPending();
+
+    const key = harness.handle.buildCacheKey(testCase.body, 'account-1');
+    expect(key, testCase.label).toEqual(expect.any(String));
+    expect(await harness.storage.get(key!), testCase.label).toBeDefined();
+
+    const second = await harness.windowLike.fetch!(requestInput, requestInit);
+    expect(await second.json(), testCase.label).toEqual({
+      revision: before + 1,
+    });
+    await harness.handle.waitForPending();
+  }
+});
+
+test('an uncompressed Request body is still eligible and cached', async () => {
+  let call = 0;
+  const harness = createHarness({
+    fetchImpl: () => {
+      call += 1;
+      return Promise.resolve(
+        new Response(JSON.stringify({ revision: call }), { status: 200 }),
+      );
+    },
+  });
+  const url = 'https://music.youtube.com/youtubei/v1/browse?alt=json';
+  const body = compressedBrowseBody('plain-request');
+  const makeRequest = () =>
+    new Request(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  const first = await harness.windowLike.fetch!(makeRequest());
+  expect(await first.json()).toEqual({ revision: 1 });
+  await harness.handle.waitForPending();
+  const key = harness.handle.buildCacheKey(body, 'account-1');
+  expect(key).toEqual(expect.any(String));
+  expect((await harness.storage.get(key!))?.body).toBe(
+    JSON.stringify({ revision: 1 }),
+  );
+
+  const second = await harness.windowLike.fetch!(makeRequest());
+  expect(await second.json()).toEqual({ revision: 1 });
+  await harness.handle.waitForPending();
+  expect(call).toBe(2);
+});
+
+test('a compressed body that fails to decompress goes to the network without caching', async () => {
+  let calls = 0;
+  const harness = createHarness({
+    fetchImpl: () => {
+      calls += 1;
+      return Promise.resolve(new Response('{"ok":true}', { status: 200 }));
+    },
+  });
+  const response = await harness.windowLike.fetch!('/youtubei/v1/browse', {
+    method: 'POST',
+    headers: { 'content-encoding': 'gzip' },
+    body: new Uint8Array([0x1f, 0x8b, 0x00, 0x01, 0x02, 0x03]),
+  });
+  expect(await response.json()).toEqual({ ok: true });
+  await harness.handle.waitForPending();
+  expect(calls).toBe(1);
+  expect(harness.storage.records.size).toBe(0);
+});
+
+test('inspection leaves the compressed request sent to the network untouched', async () => {
+  let seenInit: RequestInit | undefined;
+  const harness = createHarness({
+    fetchImpl: (_input, init) => {
+      seenInit = init;
+      return Promise.resolve(new Response('{"ok":true}', { status: 200 }));
+    },
+  });
+  const body = compressedBrowseBody('untouched');
+  const bytes = gzipBytes(JSON.stringify(body));
+  const headers = new Headers({ 'content-encoding': 'gzip' });
+  const init: RequestInit = { method: 'POST', headers, body: bytes };
+  const response = await harness.windowLike.fetch!('/youtubei/v1/browse', init);
+  expect(response.status).toBe(200);
+  expect(seenInit).toBe(init);
+  expect(seenInit?.headers).toBe(headers);
+  expect(seenInit?.body).toBe(bytes);
+});
+
+test('prefetch from a compressed template sends uncompressed JSON without content-encoding', async () => {
+  const requested: Array<{ url: string; init?: RequestInit }> = [];
+  const harness = createHarness({
+    prefetch: true,
+    requestIdleCallback: () => 1,
+    fetchImpl: (input, init) => {
+      requested.push({ url: inputUrl(input), init });
+      return Promise.resolve(
+        new Response('{"prefetched":true}', { status: 200 }),
+      );
+    },
+  });
+  const body = {
+    browseId: 'FEmusic_home',
+    params: 'tab',
+    context: { client: { hl: 'es', gl: 'MX' } },
+  };
+  const compressed = gzipBytes(JSON.stringify(body));
+  const url = 'https://music.youtube.com/youtubei/v1/browse?alt=json';
+  await harness.windowLike.fetch!(
+    new Request(url, {
+      method: 'POST',
+      headers: {
+        'authorization': 'Bearer test',
+        'content-type': 'application/json',
+        'content-encoding': 'gzip',
+      },
+      body: compressed,
+    }),
+  );
+  await harness.handle.waitForPending();
+  requested.length = 0;
+
+  await harness.handle.runPrefetch();
+  await harness.handle.waitForPending();
+  expect(requested).toHaveLength(3);
+  for (const entry of requested) {
+    const headers = entry.init?.headers as Array<[string, string]>;
+    expect(
+      headers.some(([name]) => name.toLowerCase() === 'content-encoding'),
+    ).toBe(false);
+    expect(headers).toContainEqual(['authorization', 'Bearer test']);
+    expect(headers).toContainEqual([
+      'content-type',
+      'application/json',
+    ]);
+    const rawBody = entry.init?.body;
+    if (typeof rawBody !== 'string') {
+      throw new Error('prefetch body must be a JSON string');
+    }
+    const parsed = JSON.parse(rawBody) as Record<string, unknown>;
+    expect(typeof parsed.browseId).toBe('string');
+  }
+  const keys = (await harness.storage.entries()).map((entry) => entry.key);
+  for (const browseId of [
+    'FEmusic_home',
+    'FEmusic_explore',
+    'FEmusic_library_landing',
+  ]) {
+    expect(keys).toContain(
+      harness.handle.buildCacheKey(
+        { ...body, browseId, params: undefined },
+        'account-1',
+      ),
+    );
+  }
 });
