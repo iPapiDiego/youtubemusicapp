@@ -21,3 +21,22 @@
 - Señal única de ventana oculta: `src/providers/main-window-visibility.ts` → `data-video-surface-detached` en `<html>`. Toda pausa por «oculto» cuelga de ahí. El `<video>` lleva el audio: nunca se pausa, mutea ni vacía.
 - Seguridad: navegación, IPC y permisos pasan por `src/security/` (`policy.ts`, `main-ipc.ts`, `renderer-bridge.ts`). Canales nuevos del renderer se añaden a la allowlist.
 - Nunca leer ni pasar `.env`, claves, tokens ni el perfil real de Diego. Pruebas con Electron: perfil temporal, sin login, sin `--no-sandbox`/`--disable-gpu`/`--disable-web-security`.
+
+## Git
+- Commits directos a `main` (raíz), `perf-render` (`extensions-src/shaders-glassy`) y `perf-lyrics` (`extensions-src/better-lyrics-glassy-dev`): sin ramas nuevas; las ramas ya integradas se borran.
+- Push sin `--force`: primero el submódulo (`git -C extensions-src/<sub> push origin <rama>`) y después `git push origin main`. Si no es fast-forward, se para y se reporta.
+
+## Plataformas y empaquetado
+- Objetivo: macOS (arm64 y x64) y Linux (x64). Windows queda aplazado.
+- CI (`.github/workflows/build.yml`) en `main` (push y `workflow_dispatch`): macOS + Ubuntu, sin Windows; typecheck, build, empaquetado con `electron-builder -p never` y artefactos de `./pack`. No publica releases ni usa `GH_TOKEN`.
+- Scripts de `package.json`: `dist:mac` (dmg x64), `dist:mac:arm64` (dmg arm64), `dist:linux` (AppImage, deb, rpm y tar.gz), `dist:linux:deb-arm64` y `dist:linux:rpm-arm64`.
+- `appId` no se toca (`glassy-music-nankill`). `StartupWMClass` es `glassymusic.nankill`, igual que `app.setName` y el switch `--class` de Linux en `src/index.ts` y `desktopName` en `package.json`.
+
+## Caché y fondo
+- Plugin `src/plugins/page-cache`: solo cachea `POST /youtubei/v1/browse` sin `continuation`, por cuenta (`DATASYNC_ID`), 100 MB con LRU, 7 días y stale-while-revalidate; cuerpos de petición gzip/deflate. Audio nunca se cachea.
+- Opción `options.diskCacheSizeMB`: 512–10240 MB, defecto 1024; aplica al reiniciar (`--disk-cache-size`).
+- Fondo Kawarp: un Kawarp por vista (`player`, `homepage`, `search`); las vistas inactivas se PAUSAN, no se destruyen. `data-bls-browse-kawarp` en `<html>` lleva los tokens de las vistas activas. `isPlaying` usa el medio activo conectado. Debounce de 60 ms para canción y 300 ms para navegación. El fundido de 1500 ms es parte del aspecto: no se quita.
+
+## Pruebas y perfiles
+- Los tests de los submódulos se corren dentro de cada submódulo (`npm test` y `npx tsc --noEmit` en `extensions-src/shaders-glassy`; `npm run typecheck` en `better-lyrics-glassy-dev`); el runner raíz los ignora (`testIgnore: extensions-src/**`). El harness de medición está en `.perf/` (ignorado por git). NonStop (`extensions/nt`) no está en CI.
+- Perfil de pruebas con cuenta: `~/Documents/Testers/glassy-perfil-pruebas`, solo con OK de Diego y en solo lectura (sin likes, playlists ni suscripciones); nunca leer ni guardar cookies, tokens ni cuerpos de respuesta. El perfil diario de Diego nunca.
