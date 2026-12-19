@@ -57,6 +57,10 @@
         "message": "\"{{pluginName}}\" necesita reiniciar",
         "title": "Se requiere reinicio"
       },
+      "restart-required": {
+        "message": "Este ajuste se aplica al reiniciar la aplicación.",
+        "title": "Se requiere reinicio"
+      },
       "unresponsive": {
         "buttons": {
           "quit": "Salir",
@@ -146,6 +150,14 @@
               "enabled-and-show-app": "Habilitado y mostrar aplicación",
               "play-pause-on-click": "Reproducir/Pausar al hacer clic"
             }
+          },
+          "disk-cache-size": {
+            "label": "Tamaño de caché",
+            "512mb": "512 MB",
+            "1gb": "1 GB",
+            "2gb": "2 GB",
+            "5gb": "5 GB",
+            "10gb": "10 GB"
           },
           "visual-tweaks": {
             "label": "Ajustes visuales",

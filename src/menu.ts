@@ -29,6 +29,11 @@ import { APPLICATION_NAME, setLanguage, t } from '@/i18n';
 
 import aboutHtmlRaw from './about.html?raw';
 import * as config from './config';
+import {
+  DISK_CACHE_SIZE_OPTIONS,
+  resolveDiskCacheSizeMB,
+  type DiskCacheSizeMB,
+} from './config/defaults';
 import { getAllMenuTemplate, loadAllMenuPlugins } from './loader/menu';
 import { isGlassyMergeTheme } from './plugins/better-lyrics/theme';
 import { restart } from './providers/app-controls';
@@ -38,6 +43,14 @@ import promptOptions from './providers/prompt-options';
 import packageJson from '../package.json';
 
 export type MenuTemplate = Electron.MenuItemConstructorOptions[];
+
+const diskCacheSizeLabelKeys: Record<DiskCacheSizeMB, string> = {
+  512: '512mb',
+  1024: '1gb',
+  2048: '2gb',
+  5120: '5gb',
+  10240: '10gb',
+};
 
 // True only if in-app-menu was loaded on launch
 const inAppMenuActive = await config.plugins.isEnabled('in-app-menu');
@@ -376,6 +389,32 @@ export const mainMenuTemplate = async (
               },
             })),
           ],
+        },
+        {
+          label: t('main.menu.options.submenu.disk-cache-size.label'),
+          submenu: DISK_CACHE_SIZE_OPTIONS.map((sizeMB) => ({
+            label: t(
+              `main.menu.options.submenu.disk-cache-size.${diskCacheSizeLabelKeys[sizeMB]}`,
+            ),
+            type: 'radio' as const,
+            checked:
+              resolveDiskCacheSizeMB(config.get('options.diskCacheSizeMB')) ===
+              sizeMB,
+            click() {
+              if (
+                resolveDiskCacheSizeMB(config.get('options.diskCacheSizeMB')) ===
+                sizeMB
+              ) {
+                return;
+              }
+              config.setMenuOption('options.diskCacheSizeMB', sizeMB);
+              dialog.showMessageBox(win, {
+                type: 'info',
+                title: t('main.dialog.restart-required.title'),
+                message: t('main.dialog.restart-required.message'),
+              });
+            },
+          })),
         },
         {
           label: t('main.menu.options.submenu.visual-tweaks.label'),

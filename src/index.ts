@@ -32,6 +32,7 @@ import { allPlugins, mainPlugins } from 'virtual:plugins';
 
 import { refreshChangelog } from '@/changelog';
 import * as config from '@/config';
+import { resolveDiskCacheSizeMB } from '@/config/defaults';
 import { setupFullscreenLyricsWindow } from '@/fullscreen-lyrics-window';
 import { APPLICATION_NAME, loadI18n, setLanguage, t } from '@/i18n';
 import {
@@ -184,6 +185,12 @@ if (disableHardwareAcceleration) {
 // Apply features
 app.commandLine.appendSwitch('enable-features', enabledFeatures.join(','));
 app.commandLine.appendSwitch('disable-features', disabledFeatures.join(','));
+app.commandLine.appendSwitch(
+  'disk-cache-size',
+  String(
+    resolveDiskCacheSizeMB(config.get('options.diskCacheSizeMB')) * 1024 * 1024,
+  ),
+);
 
 if (config.get('options.proxy')) {
   const authProxyEnabled = await config.plugins.isEnabled('auth-proxy-adapter');

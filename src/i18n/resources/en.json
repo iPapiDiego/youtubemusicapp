@@ -57,6 +57,10 @@
         "message": "\"{{pluginName}}\" needs to restart",
         "title": "Restart Required"
       },
+      "restart-required": {
+        "message": "A restart is required for this setting to apply.",
+        "title": "Restart Required"
+      },
       "unresponsive": {
         "buttons": {
           "quit": "Quit",
@@ -161,6 +165,14 @@
             "medium": "Medium (544p, default)",
             "high": "High (1024p)",
             "hint": "Used by system media controls, Discord, and notifications — not the in-app player."
+          },
+          "disk-cache-size": {
+            "label": "Cache size",
+            "512mb": "512 MB",
+            "1gb": "1 GB",
+            "2gb": "2 GB",
+            "5gb": "5 GB",
+            "10gb": "10 GB"
           },
           "visual-tweaks": {
             "label": "Visual Tweaks",

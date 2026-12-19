@@ -1,5 +1,15 @@
 import type { FullscreenLyricsWindowConfig } from '@/fullscreen-lyrics-window/types';
 
+export const DISK_CACHE_SIZE_OPTIONS = [512, 1024, 2048, 5120, 10240] as const;
+
+export type DiskCacheSizeMB = (typeof DISK_CACHE_SIZE_OPTIONS)[number];
+
+export const DEFAULT_DISK_CACHE_SIZE_MB: DiskCacheSizeMB = 1024;
+
+export const resolveDiskCacheSizeMB = (value: unknown): DiskCacheSizeMB =>
+  DISK_CACHE_SIZE_OPTIONS.find((option) => option === value) ??
+  DEFAULT_DISK_CACHE_SIZE_MB;
+
 export interface WindowSizeConfig {
   width: number;
   height: number;
@@ -43,6 +53,7 @@ export interface DefaultConfig {
     restartOnConfigChanges: boolean;
     trayClickPlayPause: boolean;
     autoResetAppCache: boolean;
+    diskCacheSizeMB: DiskCacheSizeMB;
     resumeOnStart: boolean;
     artworkResolution?: 'low' | 'medium' | 'high';
     likeButtons: string;
@@ -91,6 +102,7 @@ export const defaultConfig: DefaultConfig = {
     restartOnConfigChanges: false,
     trayClickPlayPause: false,
     autoResetAppCache: false,
+    diskCacheSizeMB: DEFAULT_DISK_CACHE_SIZE_MB,
     resumeOnStart: true,
     // Optional, not just defaulted: get() never falls back to defaults for
     // existing config files (see disableSplash note), so read sites must
