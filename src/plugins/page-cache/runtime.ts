@@ -49,6 +49,8 @@ export interface PageCacheWindowLike {
     callback: () => void,
     options?: { timeout?: number },
   ) => number;
+  addEventListener?: (type: string, listener: () => void) => void;
+  removeEventListener?: (type: string, listener: () => void) => void;
   __pageCacheControl?: PageCacheControl;
 }
 
@@ -98,6 +100,10 @@ export function installPageCache(
   const MAX_CACHE_BYTES = 100 * 1024 * 1024;
   const MAX_ENTRY_AGE_MS = 7 * 24 * 60 * 60 * 1000;
   const PREFETCH_INTERVAL_MS = 30 * 60 * 1000;
+  // Prefetch parses and re-serialises JSON on the renderer main thread, so it
+  // waits until YouTube Music has been quiet (no SPA navigation) for this long.
+  const NAVIGATION_QUIET_MS = 2000;
+  const NAVIGATION_EVENTS = ['yt-navigate-start', 'yt-navigate-finish'];
   const PREFETCH_BROWSE_IDS = [
     'FEmusic_home',
     'FEmusic_explore',
@@ -692,6 +698,8 @@ export function installPageCache(
   let lastPrefetchAt = 0;
   let prefetchScheduled = false;
   let disposed = false;
+  let lastNavigationAt = -Infinity;
+  let prefetchDeferred = false;
 
   const isWindowVisible = (): boolean => {
     const root = doc?.documentElement;
@@ -704,11 +712,41 @@ export function installPageCache(
     await writeCache(key, text);
   };
 
+  const isNavigating = (): boolean =>
+    now() - lastNavigationAt < NAVIGATION_QUIET_MS;
+
+  // Retry once the navigation quiet window has passed. Does not consume the
+  // 30 min throttle, so the prefetch still happens once the page settles.
+  const deferPrefetch = (): void => {
+    if (prefetchDeferred) return;
+    const retry = (): void => {
+      prefetchDeferred = false;
+      if (disposed) return;
+      track(runPrefetch().catch(() => undefined));
+    };
+    // Call env.setTimeout as a method so it keeps its `this`.
+    if (env && typeof env.setTimeout === 'function') {
+      prefetchDeferred = true;
+      env.setTimeout(retry, NAVIGATION_QUIET_MS);
+    } else if (typeof setTimeout === 'function') {
+      prefetchDeferred = true;
+      setTimeout(retry, NAVIGATION_QUIET_MS);
+    }
+  };
+
+  const markNavigation = (): void => {
+    lastNavigationAt = now();
+  };
+
   const runPrefetch = async (): Promise<void> => {
     if (disposed || !prefetchEnabled || !template) return;
     if (!isWindowVisible()) return;
     const startedAt = now();
     if (startedAt - lastPrefetchAt < PREFETCH_INTERVAL_MS) return;
+    if (isNavigating()) {
+      deferPrefetch();
+      return;
+    }
     const accountId = readAccountId();
     if (!accountId) return;
     lastPrefetchAt = startedAt;
@@ -725,6 +763,12 @@ export function installPageCache(
     const baseCredentials = template.credentials;
     for (const browseId of PREFETCH_BROWSE_IDS) {
       if (disposed || !prefetchEnabled || !isWindowVisible()) return;
+      if (isNavigating()) {
+        // Navigation started mid-run: stop and redo the run once it is quiet.
+        lastPrefetchAt = 0;
+        deferPrefetch();
+        return;
+      }
       const body = cloneJsonRecord(baseBody);
       body.browseId = browseId;
       delete body.params;
@@ -951,6 +995,11 @@ export function installPageCache(
       }
     } catch {}
     template = null;
+    try {
+      for (const type of NAVIGATION_EVENTS) {
+        win.removeEventListener?.(type, markNavigation);
+      }
+    } catch {}
   };
   control = { clearCache, setPrefetch, dispose };
 
@@ -970,6 +1019,11 @@ export function installPageCache(
   }
   try {
     win.__pageCacheControl = control;
+  } catch {}
+  try {
+    for (const type of NAVIGATION_EVENTS) {
+      win.addEventListener?.(type, markNavigation);
+    }
   } catch {}
 
   track(purgeExpired().catch(() => undefined));
