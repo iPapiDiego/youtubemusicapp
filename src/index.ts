@@ -1127,8 +1127,15 @@ app.whenReady().then(async () => {
   });
 
   if (!is.dev() && config.get('options.autoUpdates')) {
+    electronUpdater.autoUpdater.on('error', (error: Error) => {
+      console.warn('[updater] Update check failed', error);
+    });
     const updateTimeout = setTimeout(() => {
-      electronUpdater.autoUpdater.checkForUpdatesAndNotify();
+      electronUpdater.autoUpdater
+        .checkForUpdatesAndNotify()
+        .catch((error: unknown) => {
+          console.warn('[updater] Could not check for updates', error);
+        });
       clearTimeout(updateTimeout);
     }, 2000);
     electronUpdater.autoUpdater.on('update-available', () => {
@@ -1139,7 +1146,7 @@ app.whenReady().then(async () => {
       });
 
       const downloadLink =
-        'https://github.com/NanKillBro/glassy-music-nankill/releases/latest';
+        'https://github.com/iPapiDiego/youtubemusicapp/releases/latest';
       const dialogOptions: Electron.MessageBoxOptions = {
         type: 'info',
         buttons: [

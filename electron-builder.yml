@@ -4,6 +4,7 @@ publish:
   provider: github
   owner: iPapiDiego
   repo: youtubemusicapp
+  releaseType: release
 files:
   - '!*'
   - dist
@@ -28,6 +29,7 @@ asarUnpack:
   - assets
 mac:
   identity: null
+  artifactName: "YouTube-Music-${arch}.${ext}"
   extraResources:
     - from: "extensions"
       to: "extensions"
@@ -59,6 +61,7 @@ win:
 nsisWeb:
   runAfterFinish: false
 linux:
+  artifactName: "YouTube-Music-linux-${arch}.${ext}"
   extraResources:
     - from: "extensions"
       to: "extensions"
@@ -90,9 +93,11 @@ linux:
         - x64
         - arm64
 appImage:
+  artifactName: "YouTube-Music-x86_64.AppImage"
   description: "YouTube Music is extension for music player "
   category: AudioVideo
 deb:
+  artifactName: "YouTube-Music-amd64.deb"
   depends:
     - libgtk-3-0
     - libnotify4
@@ -105,6 +110,7 @@ deb:
     - libasound2
     - libgbm1
 rpm:
+  artifactName: "YouTube-Music-x86_64.rpm"
   depends:
     - libuuid
   fpm:
