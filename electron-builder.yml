@@ -28,8 +28,6 @@ asarUnpack:
   - assets
 mac:
   identity: null
-  files:
-    - '!assets/generated/icons/win/**'
   extraResources:
     - from: "extensions"
       to: "extensions"
@@ -45,8 +43,6 @@ mac:
   icon: assets/generated/icons/mac/icon.icns
   compression: maximum
 win:
-  files:
-    - '!assets/generated/icons/mac/**'
   extraResources:
     - from: "extensions"
       to: "extensions"
@@ -63,9 +59,6 @@ win:
 nsisWeb:
   runAfterFinish: false
 linux:
-  files:
-    - '!assets/generated/icons/mac/**'
-    - '!assets/generated/icons/win/**'
   extraResources:
     - from: "extensions"
       to: "extensions"
