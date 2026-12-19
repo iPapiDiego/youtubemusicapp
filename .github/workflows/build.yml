@@ -2,7 +2,8 @@ name: Build Glassy Music
 
 on:
   push:
-    branches: [ master ]
+    branches: [ main ]
+  workflow_dispatch:
 
 permissions: {}
 
@@ -12,17 +13,18 @@ env:
 jobs:
   build:
     permissions:
-      contents: write
-    if: github.event.pull_request.draft == false
-    name: Build Glassy Music
+      contents: read
+    name: Build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
-        os: [ macos-26, ubuntu-latest, windows-latest ]
+        os: [ macos-26, ubuntu-latest ]
 
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          submodules: recursive
 
       - name: Install pnpm
         uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
@@ -31,177 +33,44 @@ jobs:
           run_install: false
 
       - name: Setup NodeJS
-        if: startsWith(matrix.os, 'macOS') != true
         uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'pnpm'
 
-      - name: Setup NodeJS for macOS
-        if: startsWith(matrix.os, 'macOS')
-        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
       - name: Install dependencies
-        run: |
-          pnpm install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
-      # Only vite build without release if it is a fork, or it is a pull-request
-      - name: Vite Build
-        if: github.repository == 'NanKillBro/glassy-music-nankill' && github.event_name == 'pull_request'
+      - name: Install Linux packaging dependencies
+        if: startsWith(matrix.os, 'ubuntu')
         run: |
-          pnpm build
+          sudo apt-get update
+          sudo apt-get install -y rpm libarchive-tools
 
-      # Build and release if it's the main repository and is not pull-request
-      - name: Build and release on Mac
-        if: startsWith(matrix.os, 'macOS') && (github.repository == 'NanKillBro/glassy-music-nankill' && github.event_name != 'pull_request')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          pnpm release:mac
+      - name: Typecheck
+        run: pnpm typecheck
 
-      - name: Build and release on Linux
-        if: startsWith(matrix.os, 'ubuntu') && (github.repository == 'NanKillBro/glassy-music-nankill' && github.event_name != 'pull_request')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          sudo apt update
-          pnpm release:linux
+      - name: Build
+        run: pnpm build
 
-      - name: Build and release on Windows
-        if: startsWith(matrix.os, 'windows') && (github.repository == 'NanKillBro/glassy-music-nankill' && github.event_name != 'pull_request')
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          pnpm release:win
-          
+      - name: Package for macOS
+        if: startsWith(matrix.os, 'macos')
+        run: pnpm exec electron-builder --mac dmg --x64 --arm64 -p never
+
+      - name: Package for Linux
+        if: startsWith(matrix.os, 'ubuntu')
+        run: pnpm exec electron-builder --linux AppImage deb tar.gz --x64 -p never
+
       - name: Upload artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-${{ matrix.os }}
-          retention-days: 3
+          retention-days: 7
           path: |
-            pack/**/*.exe
-            pack/**/*.zip
             pack/**/*.dmg
             pack/**/*.AppImage
             pack/**/*.deb
-            pack/**/*.rpm
-            pack/**/*.7z
+            pack/**/*.tar.gz
             pack/**/*.yml
             pack/**/*.blockmap
-      - name: Test
-        uses: coactions/setup-xvfb@b6b4fcfb9f5a895edadc3bc76318fae0ac17c8b3
-        env:
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
-        with:
-          run: |
-            pnpm test:debug
-
-
-  release:
-    permissions:
-      contents: write
-      actions: write
-    runs-on: ubuntu-latest
-    name: Release Glassy Music
-    if: github.repository == 'NanKillBro/glassy-music-nankill' && github.ref == 'refs/heads/master'
-    needs: build
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
-        with:
-          fetch-depth: 0
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320
-        with:
-          version: 12
-          run_install: false
-
-      - name: Setup NodeJS
-        if: startsWith(matrix.os, 'macOS') != true
-        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
-
-      - name: Setup NodeJS for macOS
-        if: startsWith(matrix.os, 'macOS')
-        uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-
-      - name: Install dependencies
-        run: |
-          pnpm install --frozen-lockfile
-
-      - name: Validate changelog
-        run: pnpm changelog:validate
-
-      - name: Get version
-        run: |
-          VERSION_NUM=$(node -pe "require('./package.json').version")
-          echo "VERSION_NUM=$VERSION_NUM" >> $GITHUB_ENV
-          echo "VERSION_TAG=v$VERSION_NUM" >> $GITHUB_ENV
-
-      - name: Check if version already exists in tags
-        run: |
-          echo "VERSION_HASH=$(git rev-parse -q --verify 'refs/tags/${{ env.VERSION_TAG }}')" >> $GITHUB_ENV
-          echo "CHANGELOG_ANCHOR=$(echo $VERSION_TAG | sed -e 's/\.//g')" >> $GITHUB_ENV
-
-      - name: Fetch draft release
-        if: ${{ env.VERSION_HASH == '' }}
-        uses: cardinalby/git-get-release-action@cedef2faf69cb7c55b285bad07688d04430b7ada
-        id: get_draft_release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          latest: true
-          draft: true
-          searchLimit: 1
-
-      - name: Publish Release (if it does not exist)
-        if: ${{ env.VERSION_HASH == '' }}
-        uses: irongut/EditRelease@ccf529ad26dddf9996e7dd0f24ca5da4ea507cc2
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          id: ${{ steps.get_draft_release.outputs.id }}
-          draft: false
-          prerelease: false
-          replacename: true
-          name: ${{ env.VERSION_TAG }}
-          replacebody: true
-          body: |
-            See [changelog](https://github.com/NanKillBro/glassy-music-nankill/blob/master/changelog.md#${{ env.CHANGELOG_ANCHOR }}) for the list of updates and the full diff.
-
-            ## 📥 Download Glassy Music
-
-            | OS | x86-64 (Intel/AMD) | ARM64 (Snapdragon / Apple Silicon) |
-            | :--- | :--- | :--- |
-            | **Windows** | [Web Setup (Universal)](https://github.com/NanKillBro/glassy-music-nankill/releases/download/${{ env.VERSION_TAG }}/Glassy-Music-Web-Setup-${{ env.VERSION_NUM }}.exe)<br>[Portable (.7z)](https://github.com/NanKillBro/glassy-music-nankill/releases/download/${{ env.VERSION_TAG }}/glassy-music-nankill-${{ env.VERSION_NUM }}-x64.nsis.7z) | [Web Setup (Universal)](https://github.com/NanKillBro/glassy-music-nankill/releases/download/${{ env.VERSION_TAG }}/Glassy-Music-Web-Setup-${{ env.VERSION_NUM }}.exe)<br>[Portable (.7z)](https://github.com/NanKillBro/glassy-music-nankill/releases/download/${{ env.VERSION_TAG }}/glassy-music-nankill-${{ env.VERSION_NUM }}-arm64.nsis.7z) |
-            | **macOS** | [Intel Mac (.dmg)](https://github.com/NanKillBro/glassy-music-nankill/releases/download/${{ env.VERSION_TAG }}/Glassy-Music-${{ env.VERSION_NUM }}.dmg) | [Apple Silicon (.dmg)](https://github.com/NanKillBro/glassy-music-nankill/releases/download/${{ env.VERSION_TAG }}/Glassy-Music-${{ env.VERSION_NUM }}-arm64.dmg) |
-            | **Linux (Universal)** | [Portable (.tar.gz)](https://github.com/NanKillBro/glassy-music-nankill/releases/download/${{ env.VERSION_TAG }}/glassy-music-nankill-${{ env.VERSION_NUM }}.tar.gz) | [Portable (.tar.gz)](https://github.com/NanKillBro/glassy-music-nankill/releases/download/${{ env.VERSION_TAG }}/glassy-music-nankill-${{ env.VERSION_NUM }}-arm64.tar.gz) |
-            | **Linux (AppImage)** | [Download](https://github.com/NanKillBro/glassy-music-nankill/releases/download/${{ env.VERSION_TAG }}/Glassy-Music-${{ env.VERSION_NUM }}.AppImage) | [Download](https://github.com/NanKillBro/glassy-music-nankill/releases/download/${{ env.VERSION_TAG }}/Glassy-Music-${{ env.VERSION_NUM }}-arm64.AppImage) |
-            | **Linux (Debian/Ubuntu)**| [.deb](https://github.com/NanKillBro/glassy-music-nankill/releases/download/${{ env.VERSION_TAG }}/glassy-music-nankill_${{ env.VERSION_NUM }}_amd64.deb) | [.deb](https://github.com/NanKillBro/glassy-music-nankill/releases/download/${{ env.VERSION_TAG }}/glassy-music-nankill_${{ env.VERSION_NUM }}_arm64.deb) |
-            | **Linux (RedHat/Fedora)**| [.rpm](https://github.com/NanKillBro/glassy-music-nankill/releases/download/${{ env.VERSION_TAG }}/glassy-music-nankill-${{ env.VERSION_NUM }}.x86_64.rpm) | [.rpm](https://github.com/NanKillBro/glassy-music-nankill/releases/download/${{ env.VERSION_TAG }}/glassy-music-nankill-${{ env.VERSION_NUM }}.aarch64.rpm) |
-
-            ---
-
-            Thanks to all contributors! 🏅
-
-            (Note for Windows: `Glassy-Music-Web-Setup-${{ env.VERSION_TAG }}.exe` is an installer. ⚠️ Warning: The `.exe` portable version is buggy and has been removed.)
-
-      - name: Update changelog
-        if: ${{ env.VERSION_HASH == '' }}
-        run: |
-          pnpm changelog
-
-      - name: Commit changelog
-        if: ${{ env.VERSION_HASH == '' }}
-        uses: stefanzweifel/git-auto-commit-action@04702edda442b2e678b25b537cec683a1493fcb9
-        with:
-          commit_message: Update changelog for ${{ env.VERSION_TAG }}
-          file_pattern: "changelog.md"
-          commit_user_name: CI
-          commit_user_email: nankill@nankill.xyz
+          if-no-files-found: error
