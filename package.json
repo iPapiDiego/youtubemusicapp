@@ -2,7 +2,7 @@
   "name": "glassy-music-nankill",
   "desktopName": "glassymusic.nankill",
   "productName": "YouTube Music",
-  "version": "4.5.0",
+  "version": "4.5.1",
   "description": "YouTube Music is extension for music player",
   "main": "./dist/main/index.js",
   "type": "module",
