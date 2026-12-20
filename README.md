@@ -27,6 +27,28 @@ Para forzar la AppImage en `~/Applications`:
 curl -fsSL https://raw.githubusercontent.com/iPapiDiego/youtubemusicapp/main/scripts/install-linux.sh | bash -s -- --appimage
 ```
 
+#### Actualizar en Linux
+
+La instalación deja el comando `youtube-music-update` en `~/.local/bin` (si esa carpeta no está en tu `PATH`, el instalador te avisa de cómo añadirla):
+
+```bash
+youtube-music-update
+```
+
+Detecta cómo instalaste la app (`.deb`, `.rpm` o AppImage), compara con la última release y solo descarga si hay una versión más nueva; si ya tienes la última, lo dice y no hace nada. Añade `--force` para reinstalar igualmente:
+
+```bash
+youtube-music-update --force
+```
+
+Sin el comando (por ejemplo, si instalaste antes de que existiera), el one-liner con `--update` hace lo mismo y además lo crea:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/iPapiDiego/youtubemusicapp/main/scripts/install-linux.sh | bash -s -- --update
+```
+
+Con `.deb` y `.rpm` se pide `sudo` solo para el gestor de paquetes; la AppImage se reemplaza sin privilegios.
+
 Alternativa manual (archivos en [Releases](https://github.com/iPapiDiego/youtubemusicapp/releases/latest)):
 
 - Debian/Ubuntu/Mint/Pop: descarga [`YouTube-Music-amd64.deb`](https://github.com/iPapiDiego/youtubemusicapp/releases/latest/download/YouTube-Music-amd64.deb) y ejecuta `sudo apt install ./YouTube-Music-amd64.deb`.
