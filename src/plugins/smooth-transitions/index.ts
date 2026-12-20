@@ -1,4 +1,5 @@
 import { t } from '@/i18n';
+import { VIDEO_SURFACE_DETACHED_ATTR } from '@/providers/video-surface-channels';
 import { createPlugin } from '@/utils';
 import {
   AUDIO_LINE_PRIORITY,
@@ -1233,7 +1234,34 @@ function superviseSmoothTransitions(
   // and re-checks the video identity. Until it does, audio itself is fine —
   // the new element simply plays uncaptured, outside the gain node — only
   // fades go missing for the moment.
-  const watchdogTimer = window.setInterval(onDomChange, 2000);
+  //
+  // While the window is hidden (`data-video-surface-detached` on <html>) the
+  // watchdog is parked: nobody sees the fades, the audio is not touched, and
+  // the check runs once as soon as the attribute goes away.
+  const surfaceRoot = document.documentElement;
+  let watchdogTimer: number | undefined;
+  const startWatchdog = () => {
+    watchdogTimer ??= window.setInterval(onDomChange, 2000);
+  };
+  const stopWatchdog = () => {
+    if (watchdogTimer === undefined) return;
+    window.clearInterval(watchdogTimer);
+    watchdogTimer = undefined;
+  };
+  const syncWatchdog = () => {
+    if (surfaceRoot.hasAttribute(VIDEO_SURFACE_DETACHED_ATTR)) {
+      stopWatchdog();
+    } else if (watchdogTimer === undefined) {
+      startWatchdog();
+      onDomChange();
+    }
+  };
+  const surfaceObserver = new MutationObserver(syncWatchdog);
+  surfaceObserver.observe(surfaceRoot, {
+    attributes: true,
+    attributeFilter: [VIDEO_SURFACE_DETACHED_ATTR],
+  });
+  if (!surfaceRoot.hasAttribute(VIDEO_SURFACE_DETACHED_ATTR)) startWatchdog();
 
   // Puts the audio graph back the way renderer.ts left it: source straight
   // to destination, with this plugin's gain node removed entirely.
@@ -1251,7 +1279,8 @@ function superviseSmoothTransitions(
   };
 
   return () => {
-    window.clearInterval(watchdogTimer);
+    stopWatchdog();
+    surfaceObserver.disconnect();
     observer?.disconnect();
     document.removeEventListener('peard:audio-can-play', onAudioCanPlay);
     stopCurrent?.();
