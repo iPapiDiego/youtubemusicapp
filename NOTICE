@@ -1,3 +1,66 @@
+YouTube Music (youtubemusicapp) — avisos de licencia y de cambios
+================================================================
+
+Este programa es software libre: puedes redistribuirlo y/o modificarlo bajo
+los términos de la Licencia Pública General de GNU (GPL) versión 3, publicada
+por la Free Software Foundation. El texto completo está en el archivo LICENSE,
+que se distribuye sin cambios. Se ofrece SIN NINGUNA GARANTÍA, ni siquiera la
+garantía implícita de COMERCIABILIDAD o IDONEIDAD PARA UN PROPÓSITO PARTICULAR.
+
+AVISO DE OBRA DERIVADA Y DE CAMBIOS (GPL-3.0, sección 5a)
+---------------------------------------------------------
+
+Este repositorio (https://github.com/iPapiDiego/youtubemusicapp) es una obra
+derivada de:
+
+  * glassy-music-nankill, por nankill (NanKillBro)
+    https://github.com/NanKillBro/glassy-music-nankill — GPL-3.0.
+  * pear-desktop, por th-ch y pear-devs (la base de la anterior)
+    https://github.com/pear-devs/pear-desktop — licencia MIT; su aviso de
+    copyright y de permiso se conserva íntegro más abajo.
+
+Modificado en 2026 por Diego AP (iPapiDiego). Resumen de los cambios respecto
+a glassy-music-nankill (el historial completo está en el historial de git):
+
+  * Nombre «YouTube Music» y logo original en macOS y Linux, solo para uso
+    personal (appId, clase de ventana y carpeta de datos siguen siendo los de
+    Glassy Music).
+  * Reproductor sin videoclip: carátula en lugar del vídeo, y fondo animado
+    generado a partir de la carátula en todas las vistas.
+  * Caché de páginas de YouTube Music (por cuenta, sin audio) y tamaño de caché
+    HTTP configurable.
+  * Arranque con la música en pausa y ventana que se muestra con la interfaz ya
+    montada.
+  * Mejoras de rendimiento (carga de plugins bajo demanda, crossfade en el reloj
+    de audio, pausa de animaciones y vigilantes con la ventana oculta, carga
+    diferida del bloqueador de anuncios) y de seguridad (política central de
+    navegación, IPC y permisos; servidores locales en 127.0.0.1).
+  * Empaquetado y publicación solo para macOS y Linux, con CI, scripts de
+    instalación y actualización (scripts/install-linux.sh, scripts/update-mac.sh)
+    y publicación de releases en iPapiDiego/youtubemusicapp.
+  * Submódulos propios (forks) de shaders-glassy y better-lyrics-glassy con
+    mejoras de rendimiento y de fondo.
+
+Componentes incluidos con licencia propia
+-----------------------------------------
+
+  * extensions-src/shaders-glassy (submódulo, fork iPapiDiego/shaders-glassy;
+    basado en Better Lyrics Shader, https://github.com/better-lyrics/shaders):
+    GPL-3.0, según su archivo LICENSE. Se compila a extensions/bls.
+  * extensions-src/better-lyrics-glassy-dev (submódulo, fork
+    iPapiDiego/better-lyrics-glassy; basado en Better Lyrics,
+    https://github.com/better-lyrics/better-lyrics): GPL-3.0, según su archivo
+    LICENSE. Se compila a extensions/bl-dev.
+  * extensions/ydp (YouTubeDiscordPresence, https://github.com/XFG16/YouTubeDiscordPresence):
+    licencia MIT; ver extensions/ydp/LICENSE, que conserva sus avisos de
+    copyright. No se incluye en los paquetes de macOS ni de Linux.
+  * extensions/nt (NonStop): no tiene una licencia que permita redistribuirla,
+    por lo que no se versiona (está en .gitignore) ni se distribuye con este
+    repositorio ni con sus releases.
+
+Aviso de pear-desktop (conservado sin cambios)
+----------------------------------------------
+
 The MIT License (MIT)
 
 Copyright (c) th-ch <th-ch@users.noreply.github.com> (https://github.com/pear-devs/pear-desktop)

@@ -7,7 +7,11 @@
   "main": "./dist/main/index.js",
   "type": "module",
   "license": "GPL-3.0",
-  "repository": "NanKillBro/glassy-music-nankill",
+  "repository": "iPapiDiego/youtubemusicapp",
+  "homepage": "https://github.com/iPapiDiego/youtubemusicapp",
+  "bugs": {
+    "url": "https://github.com/iPapiDiego/youtubemusicapp/issues"
+  },
   "author": {
     "name": "nankill",
     "email": "nankill@nankill.xyz",
