@@ -95,13 +95,61 @@ html[data-video-surface-detached='true'] #song-video video:not(#bls-video) {
   visibility: hidden !important;
 }
 
-/* Freeze CSS animations only while the host window is hidden. */
+/* Dialogs must finish their entrance animations even while the host is hidden. */
 html[data-host-hidden],
 html[data-host-hidden]::before,
 html[data-host-hidden]::after,
-html[data-host-hidden] *,
-html[data-host-hidden] *::before,
-html[data-host-hidden] *::after {
+html[data-host-hidden]
+  :not(
+    :is(
+      tp-yt-paper-dialog,
+      tp-yt-iron-overlay-backdrop,
+      ytmusic-popup-container,
+      yt-confirm-dialog-renderer,
+      ytmusic-you-there-renderer,
+      tp-yt-iron-dropdown,
+      tp-yt-paper-dialog *,
+      tp-yt-iron-overlay-backdrop *,
+      ytmusic-popup-container *,
+      yt-confirm-dialog-renderer *,
+      ytmusic-you-there-renderer *,
+      tp-yt-iron-dropdown *
+    )
+  ),
+html[data-host-hidden]
+  :not(
+    :is(
+      tp-yt-paper-dialog,
+      tp-yt-iron-overlay-backdrop,
+      ytmusic-popup-container,
+      yt-confirm-dialog-renderer,
+      ytmusic-you-there-renderer,
+      tp-yt-iron-dropdown,
+      tp-yt-paper-dialog *,
+      tp-yt-iron-overlay-backdrop *,
+      ytmusic-popup-container *,
+      yt-confirm-dialog-renderer *,
+      ytmusic-you-there-renderer *,
+      tp-yt-iron-dropdown *
+    )
+  )::before,
+html[data-host-hidden]
+  :not(
+    :is(
+      tp-yt-paper-dialog,
+      tp-yt-iron-overlay-backdrop,
+      ytmusic-popup-container,
+      yt-confirm-dialog-renderer,
+      ytmusic-you-there-renderer,
+      tp-yt-iron-dropdown,
+      tp-yt-paper-dialog *,
+      tp-yt-iron-overlay-backdrop *,
+      ytmusic-popup-container *,
+      yt-confirm-dialog-renderer *,
+      ytmusic-you-there-renderer *,
+      tp-yt-iron-dropdown *
+    )
+  )::after {
   animation-play-state: paused !important;
 }
 

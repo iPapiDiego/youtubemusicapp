@@ -28,6 +28,8 @@ export function setupVideoSurfaceKeeper(): void {
 
   let hasAuxiliaryWindow = false;
   let hostHidden = false;
+  let stateRevision = 0;
+  let queryRevision = 0;
   // Chromium reports the window as covered (other window / full-screen app)
   // through visibilityState, only while background throttling is on.
   let occluded = isDocumentOccluded(document.visibilityState);
@@ -298,6 +300,7 @@ export function setupVideoSurfaceKeeper(): void {
   window.ipcRenderer.on(
     VIDEO_SURFACE_AUXILIARY_STATE,
     (_event, open: unknown) => {
+      stateRevision += 1;
       hasAuxiliaryWindow = open === true;
       if (!hasAuxiliaryWindow) {
         detachedByStall = false;
@@ -312,6 +315,7 @@ export function setupVideoSurfaceKeeper(): void {
   window.ipcRenderer.on(
     VIDEO_SURFACE_HOST_HIDDEN,
     (_event, hidden: unknown) => {
+      stateRevision += 1;
       hostHidden = hidden === true;
       if (!hostHidden) {
         detachedByStall = false;
@@ -353,22 +357,58 @@ export function setupVideoSurfaceKeeper(): void {
     syncWatchdog();
   }
 
-  window.addEventListener('visibilitychange', resyncOcclusion, {
+  const queryState = (): void => {
+    const revision = stateRevision;
+    const query = ++queryRevision;
+    window.ipcRenderer
+      .invoke(VIDEO_SURFACE_QUERY_STATE)
+      .then((state) => {
+        if (revision !== stateRevision || query !== queryRevision) return;
+        if (!state || typeof state !== 'object') return;
+        const typed = state as Partial<VideoSurfaceState>;
+        hasAuxiliaryWindow = typed.hasAuxiliaryWindow === true;
+        hostHidden = typed.hostHidden === true;
+        occluded = isDocumentOccluded(document.visibilityState);
+        if (!hostHidden && !occluded) {
+          detachedByStall = false;
+          requireUserSignalToRestore = false;
+          lastAutoRestoreAt = 0;
+        }
+        syncDetachedAttribute();
+        syncWatchdog();
+      })
+      .catch(() => undefined);
+  };
+
+  window.addEventListener(
+    'visibilitychange',
+    () => {
+      resyncOcclusion();
+      if (document.visibilityState === 'visible') queryState();
+    },
+    {
+      capture: true,
+      passive: true,
+    },
+  );
+  window.addEventListener('pageshow', resyncOcclusion, { passive: true });
+
+  const recoverOnInteraction = (event: Event): void => {
+    if (
+      event.isTrusted &&
+      document.documentElement?.hasAttribute('data-host-hidden')
+    ) {
+      queryState();
+    }
+  };
+  window.addEventListener('pointerdown', recoverOnInteraction, {
     capture: true,
     passive: true,
   });
-  window.addEventListener('pageshow', resyncOcclusion, { passive: true });
+  window.addEventListener('keydown', recoverOnInteraction, {
+    capture: true,
+    passive: true,
+  });
 
-  window.ipcRenderer
-    .invoke(VIDEO_SURFACE_QUERY_STATE)
-    .then((state) => {
-      if (!state || typeof state !== 'object') return;
-      const typed = state as Partial<VideoSurfaceState>;
-      hasAuxiliaryWindow = typed.hasAuxiliaryWindow === true;
-      hostHidden = typed.hostHidden === true;
-      occluded = isDocumentOccluded(document.visibilityState);
-      syncDetachedAttribute();
-      syncWatchdog();
-    })
-    .catch(() => undefined);
+  queryState();
 }

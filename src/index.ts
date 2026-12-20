@@ -52,6 +52,7 @@ import { setupLyricsPreconnect } from '@/providers/lyrics-preconnect';
 import {
   hideMainWindow,
   showMainWindow,
+  refreshMainWindowVisibility,
   trackPictureInPictureWindow,
 } from '@/providers/main-window-visibility';
 import {
@@ -688,6 +689,7 @@ async function createMainWindow() {
     clearTimeout(splashFallbackTimeout);
     if (config.get('options.appVisible')) {
       win.show();
+      refreshMainWindowVisibility();
     }
 
     // After show(), so the taskbar entry never blinks out between the two.

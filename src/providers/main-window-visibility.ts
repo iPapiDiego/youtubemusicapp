@@ -79,6 +79,16 @@ const notifyHostHidden = (next: boolean): void => {
   sendToMain(VIDEO_SURFACE_HOST_HIDDEN, next);
 };
 
+export const refreshMainWindowVisibility = (): void => {
+  if (!isAlive(mainWindowRef)) return;
+  const hidden = !mainWindowRef.isVisible() || mainWindowRef.isMinimized();
+  if (!hidden && !shownOnce) {
+    shownOnce = true;
+    applyBackgroundThrottling();
+  }
+  if (hostHidden !== hidden) notifyHostHidden(hidden);
+};
+
 const commitOneFrame = (
   win: BrowserWindow,
   timeoutMs: number,
@@ -149,13 +159,10 @@ const ensureIpc = (): void => {
   if (ipcRegistered) return;
   ipcRegistered = true;
 
-  ipcMain.handle(
-    VIDEO_SURFACE_QUERY_STATE,
-    (): VideoSurfaceState => ({
-      hasAuxiliaryWindow: hasAuxiliaryWindow(),
-      hostHidden,
-    }),
-  );
+  ipcMain.handle(VIDEO_SURFACE_QUERY_STATE, (): VideoSurfaceState => {
+    refreshMainWindowVisibility();
+    return { hasAuxiliaryWindow: hasAuxiliaryWindow(), hostHidden };
+  });
 
   ipcMain.handle(VIDEO_SURFACE_COMMIT_KICK, async (event): Promise<boolean> => {
     if (!isAlive(mainWindowRef) || event.sender !== mainWindowRef.webContents) {
@@ -197,16 +204,14 @@ export const trackPictureInPictureWindow = (win: BrowserWindow): void => {
     visibilityGeneration += 1;
     shownOnce = true;
     applyBackgroundThrottling();
-    notifyHostHidden(false);
+    notifyHostHidden(!win.isVisible() || win.isMinimized());
   });
   win.on('restore', () => {
     visibilityGeneration += 1;
-    notifyHostHidden(false);
+    notifyHostHidden(!win.isVisible() || win.isMinimized());
   });
   win.on('focus', () => {
-    if (win.isVisible() && !win.isMinimized()) {
-      notifyHostHidden(false);
-    }
+    notifyHostHidden(!win.isVisible() || win.isMinimized());
   });
   win.on('minimize', () => {
     notifyHostHidden(true);
@@ -262,18 +267,11 @@ export const minimizeMainWindow = (win: BrowserWindow): void => {
 
 export const showMainWindow = (win: BrowserWindow): void => {
   visibilityGeneration += 1;
-  notifyHostHidden(false);
   if (win.isDestroyed()) return;
-  if (!win.webContents.isDestroyed()) {
-    win.webContents
-      .executeJavaScript(
-        `document.documentElement?.removeAttribute(${JSON.stringify(VIDEO_SURFACE_DETACHED_ATTR)})`,
-      )
-      .catch(() => undefined);
-  }
   win.setSkipTaskbar(false);
   if (win.isMinimized()) win.restore();
   win.show();
+  notifyHostHidden(!win.isVisible() || win.isMinimized());
 };
 
 /**
