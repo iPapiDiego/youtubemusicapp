@@ -39,7 +39,7 @@
 ## Caché y fondo
 - Plugin `src/plugins/page-cache`: solo cachea `POST /youtubei/v1/browse` sin `continuation`, por cuenta (`DATASYNC_ID`), 1 GB con LRU, 30 días desde el último uso, con purga gradual en reposo y stale-while-revalidate; cuerpos de petición gzip/deflate. Audio nunca se cachea.
 - Opción `options.diskCacheSizeMB`: 512–10240 MB, defecto 1024; aplica al reiniciar (`--disk-cache-size`).
-- Fondo Kawarp: un Kawarp por vista (`player`, `homepage`, `search`); las vistas inactivas se PAUSAN, no se destruyen. `data-bls-browse-kawarp` en `<html>` lleva los tokens de las vistas activas. `isPlaying` usa el medio activo conectado. Debounce de 60 ms para canción y 300 ms para navegación. El fundido de 1500 ms es parte del aspecto: no se quita.
+- Fondo Kawarp: un Kawarp por vista (`player`, `homepage`, `search`); las vistas inactivas se PAUSAN, no se destruyen. `data-bls-browse-kawarp` en `<html>` lleva los tokens de las vistas activas. `isPlaying` usa el medio activo conectado. Debounce de 60 ms para canción y 300 ms para navegación; al abrir o cerrar el reproductor la actualización es inmediata. El fundido de 1500 ms es parte del aspecto: no se quita.
 
 ## Pruebas y perfiles
 - Los tests de los submódulos se corren dentro de cada submódulo (`npm test` y `npx tsc --noEmit` en `extensions-src/shaders-glassy`; `npm run typecheck` en `better-lyrics-glassy-dev`); el runner raíz los ignora (`testIgnore: extensions-src/**`). El harness de medición está en `.perf/` (ignorado por git). NonStop (`extensions/nt`) no está en CI.
