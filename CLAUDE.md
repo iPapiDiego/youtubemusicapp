@@ -37,7 +37,7 @@
 - `appId` no se toca (`glassy-music-nankill`). `StartupWMClass` es `glassymusic.nankill`, igual que `app.setName` y el switch `--class` de Linux en `src/index.ts` y `desktopName` en `package.json`.
 
 ## Caché y fondo
-- Plugin `src/plugins/page-cache`: solo cachea `POST /youtubei/v1/browse` sin `continuation`, por cuenta (`DATASYNC_ID`), 100 MB con LRU, 7 días y stale-while-revalidate; cuerpos de petición gzip/deflate. Audio nunca se cachea.
+- Plugin `src/plugins/page-cache`: solo cachea `POST /youtubei/v1/browse` sin `continuation`, por cuenta (`DATASYNC_ID`), 1 GB con LRU, 30 días desde el último uso, con purga gradual en reposo y stale-while-revalidate; cuerpos de petición gzip/deflate. Audio nunca se cachea.
 - Opción `options.diskCacheSizeMB`: 512–10240 MB, defecto 1024; aplica al reiniciar (`--disk-cache-size`).
 - Fondo Kawarp: un Kawarp por vista (`player`, `homepage`, `search`); las vistas inactivas se PAUSAN, no se destruyen. `data-bls-browse-kawarp` en `<html>` lleva los tokens de las vistas activas. `isPlaying` usa el medio activo conectado. Debounce de 60 ms para canción y 300 ms para navegación. El fundido de 1500 ms es parte del aspecto: no se quita.
 

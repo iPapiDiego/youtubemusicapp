@@ -82,7 +82,10 @@ export interface PageCacheHandle {
     body: Record<string, unknown>,
     accountId: string | null | undefined,
   ): string | null;
-  isExpired(entry: { createdAt: number }, at: number): boolean;
+  isExpired(
+    entry: { createdAt: number; lastUsedAt?: number },
+    at: number,
+  ): boolean;
   selectLruEvictions(entries: PageCacheMeta[], maxBytes: number): string[];
   setPrefetch(enabled: boolean): void;
   runPrefetch(): Promise<void>;
@@ -97,9 +100,14 @@ export function installPageCache(
   env?: PageCacheEnv,
   init?: PageCacheInit,
 ): PageCacheHandle {
-  const MAX_CACHE_BYTES = 100 * 1024 * 1024;
-  const MAX_ENTRY_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+  const MAX_CACHE_BYTES = 1024 * 1024 * 1024;
+  // Sliding expiry: an entry only expires after 30 days without being used
+  // (lastUsedAt), not 30 days after it was created.
+  const MAX_ENTRY_AGE_MS = 30 * 24 * 60 * 60 * 1000;
   const PREFETCH_INTERVAL_MS = 30 * 60 * 1000;
+  const PURGE_BATCH_SIZE = 20;
+  const PURGE_IDLE_TIMEOUT_MS = 5000;
+  const PURGE_SPACING_MS = 1000;
   // Prefetch parses and re-serialises JSON on the renderer main thread, so it
   // waits until YouTube Music has been quiet (no SPA navigation) for this long.
   const NAVIGATION_QUIET_MS = 2000;
@@ -358,10 +366,18 @@ export function installPageCache(
     ]);
   };
 
+  const lastUsedAtOf = (entry: {
+    createdAt: number;
+    lastUsedAt?: number;
+  }): number =>
+    typeof entry.lastUsedAt === 'number' && Number.isFinite(entry.lastUsedAt)
+      ? entry.lastUsedAt
+      : entry.createdAt;
+
   const isExpired = (
-    entry: { createdAt: number },
+    entry: { createdAt: number; lastUsedAt?: number },
     at: number,
-  ): boolean => at - entry.createdAt > MAX_ENTRY_AGE_MS;
+  ): boolean => at - lastUsedAtOf(entry) > MAX_ENTRY_AGE_MS;
 
   const selectLruEvictions = (
     entries: PageCacheMeta[],
@@ -399,12 +415,165 @@ export function installPageCache(
     return next;
   };
 
-  const enforceLru = async (): Promise<void> => {
-    const entries = await storage.entries();
-    const evictions = selectLruEvictions(entries, MAX_CACHE_BYTES);
-    for (const key of evictions) {
-      await storage.delete(key);
+  let purgeQueued = false;
+  let lruSweepQueued = false;
+
+  // Background cache maintenance runs in small batches at idle moments. When
+  // requestIdleCallback is unavailable, fall back to a spaced timeout. Only
+  // use env.setTimeout when the environment also injects requestIdleCallback,
+  // so harnesses that fake env.setTimeout just for prefetch retries stay
+  // isolated from cache maintenance.
+  const scheduleTimeoutTask = (
+    task: () => void,
+    delayMs: number,
+  ): boolean => {
+    try {
+      if (
+        env &&
+        typeof env.requestIdleCallback === 'function' &&
+        typeof env.setTimeout === 'function'
+      ) {
+        env.setTimeout(task, delayMs);
+        return true;
+      }
+      if (typeof setTimeout === 'function') {
+        setTimeout(task, delayMs);
+        return true;
+      }
+      if (env && typeof env.setTimeout === 'function') {
+        env.setTimeout(task, delayMs);
+        return true;
+      }
+    } catch {}
+    return false;
+  };
+
+  const scheduleIdleTask = (task: () => void): boolean => {
+    try {
+      if (env && typeof env.requestIdleCallback === 'function') {
+        env.requestIdleCallback(task, { timeout: PURGE_IDLE_TIMEOUT_MS });
+        return true;
+      }
+      if (typeof win.requestIdleCallback === 'function') {
+        win.requestIdleCallback(task, { timeout: PURGE_IDLE_TIMEOUT_MS });
+        return true;
+      }
+    } catch {}
+    return scheduleTimeoutTask(task, PURGE_SPACING_MS);
+  };
+
+  const queuePurgeBatch = (delayMs?: number): void => {
+    if (disposed || purgeQueued) return;
+    purgeQueued = true;
+    const run = (): void => {
+      purgeQueued = false;
+      if (disposed) return;
+      track(runPurgeBatch().catch(() => undefined));
+    };
+    const scheduled =
+      typeof delayMs === 'number'
+        ? scheduleTimeoutTask(run, delayMs)
+        : scheduleIdleTask(run);
+    if (!scheduled) purgeQueued = false;
+  };
+
+  const deleteExpiredBatch = async (): Promise<boolean> => {
+    if (disposed) return false;
+    if (isNavigating()) {
+      queuePurgeBatch(NAVIGATION_QUIET_MS);
+      return false;
     }
+    let entries: PageCacheMeta[];
+    try {
+      entries = await storage.entries();
+    } catch {
+      return false;
+    }
+    if (disposed) return false;
+    if (isNavigating()) {
+      queuePurgeBatch(NAVIGATION_QUIET_MS);
+      return false;
+    }
+    const timestamp = now();
+    const expired = entries
+      .filter((entry) => isExpired(entry, timestamp))
+      .sort(
+        (a, b) =>
+          lastUsedAtOf(a) - lastUsedAtOf(b) || a.key.localeCompare(b.key),
+      );
+    if (expired.length === 0) return false;
+    const batch = expired.slice(0, PURGE_BATCH_SIZE);
+    for (const entry of batch) {
+      if (disposed) return false;
+      if (isNavigating()) {
+        queuePurgeBatch(NAVIGATION_QUIET_MS);
+        return false;
+      }
+      try {
+        await storage.delete(entry.key);
+      } catch {}
+    }
+    return expired.length > PURGE_BATCH_SIZE;
+  };
+
+  const runPurgeBatch = async (): Promise<void> => {
+    if (await deleteExpiredBatch()) queuePurgeBatch();
+  };
+
+  const queueLruSweep = (delayMs?: number): void => {
+    if (disposed || lruSweepQueued) return;
+    lruSweepQueued = true;
+    const run = (): void => {
+      lruSweepQueued = false;
+      if (disposed) return;
+      track(runLruSweep().catch(() => undefined));
+    };
+    const scheduled =
+      typeof delayMs === 'number'
+        ? scheduleTimeoutTask(run, delayMs)
+        : scheduleIdleTask(run);
+    if (!scheduled) lruSweepQueued = false;
+  };
+
+  const deleteLruBatch = async (): Promise<boolean> => {
+    if (disposed) return false;
+    if (isNavigating()) {
+      queueLruSweep(NAVIGATION_QUIET_MS);
+      return false;
+    }
+    let entries: PageCacheMeta[];
+    try {
+      entries = await storage.entries();
+    } catch {
+      return false;
+    }
+    if (disposed) return false;
+    if (isNavigating()) {
+      queueLruSweep(NAVIGATION_QUIET_MS);
+      return false;
+    }
+    const evictions = selectLruEvictions(entries, MAX_CACHE_BYTES);
+    if (evictions.length === 0) return false;
+    const batch = evictions.slice(0, PURGE_BATCH_SIZE);
+    for (const key of batch) {
+      if (disposed) return false;
+      if (isNavigating()) {
+        queueLruSweep(NAVIGATION_QUIET_MS);
+        return false;
+      }
+      try {
+        await storage.delete(key);
+      } catch {}
+    }
+    return evictions.length > PURGE_BATCH_SIZE;
+  };
+
+  const runLruSweep = async (): Promise<void> => {
+    if (await deleteLruBatch()) queueLruSweep();
+  };
+
+  const enforceLru = (): void => {
+    queueLruSweep();
   };
 
   const writeCache = (key: string, bodyText: string): Promise<void> =>
@@ -423,20 +592,8 @@ export function installPageCache(
       } catch {
         return;
       }
-      await enforceLru();
+      enforceLru();
     });
-
-  const purgeExpired = async (): Promise<void> => {
-    try {
-      const entries = await storage.entries();
-      const timestamp = now();
-      for (const entry of entries) {
-        if (isExpired(entry, timestamp)) {
-          await storage.delete(entry.key);
-        }
-      }
-    } catch {}
-  };
 
   const readAccountId = (): string | null => {
     if (env && typeof env.getAccountId === 'function') {
@@ -966,6 +1123,9 @@ export function installPageCache(
             return makeJsonResponse(entry.body);
           } catch {}
         } else if (entry) {
+          // Expired entries still waiting for the gradual purge are never
+          // served as fresh: treat them as a miss, drop the single entry and
+          // let the network answer.
           try {
             await storage.delete(key);
           } catch {}
@@ -1026,7 +1186,7 @@ export function installPageCache(
     }
   } catch {}
 
-  track(purgeExpired().catch(() => undefined));
+  queuePurgeBatch();
   schedulePrefetch();
 
   return {

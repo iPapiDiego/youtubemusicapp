@@ -63,7 +63,10 @@ interface HarnessOptions {
   prefetch?: boolean;
   startAt?: number;
   storage?: MemoryStorage;
-  requestIdleCallback?: () => number;
+  requestIdleCallback?: (
+    callback: () => void,
+    options?: { timeout?: number },
+  ) => number;
   fetchImpl?: (
     input: RequestInfo | URL,
     init?: RequestInit,
@@ -201,41 +204,46 @@ test('entries expire after 7 days', () => {
   const { handle } = createHarness();
   const day = 24 * 60 * 60 * 1000;
   const now = 10 * day;
-  expect(handle.maxEntryAgeMs).toBe(7 * day);
-  expect(handle.isExpired({ createdAt: now - (7 * day) }, now)).toBe(false);
-  expect(handle.isExpired({ createdAt: now - (7 * day) - 1 }, now)).toBe(true);
+  expect(handle.maxEntryAgeMs).toBe(30 * day);
+  expect(handle.isExpired({ createdAt: now - (30 * day) }, now)).toBe(false);
+  expect(handle.isExpired({ createdAt: now - (30 * day) - 1 }, now)).toBe(true);
 });
 
-test('LRU eviction keeps the total under 100 MB', () => {
+test('LRU eviction keeps the total under 1 GB', () => {
   const { handle } = createHarness();
   const max = handle.maxCacheBytes;
-  expect(max).toBe(100 * 1024 * 1024);
+  expect(max).toBe(1024 * 1024 * 1024);
   const entries: PageCacheMeta[] = [
-    { key: 'a', size: 60 * 1024 * 1024, createdAt: 1, lastUsedAt: 1 },
-    { key: 'b', size: 30 * 1024 * 1024, createdAt: 1, lastUsedAt: 3 },
-    { key: 'c', size: 30 * 1024 * 1024, createdAt: 1, lastUsedAt: 2 },
+    { key: 'a', size: 700 * 1024 * 1024, createdAt: 1, lastUsedAt: 1 },
+    { key: 'b', size: 400 * 1024 * 1024, createdAt: 1, lastUsedAt: 3 },
+    { key: 'c', size: 400 * 1024 * 1024, createdAt: 1, lastUsedAt: 2 },
   ];
   expect(handle.selectLruEvictions(entries, max)).toEqual(['a']);
   expect(
     handle.selectLruEvictions(
       [
-        { key: 'a', size: 80 * 1024 * 1024, createdAt: 1, lastUsedAt: 5 },
-        { key: 'b', size: 70 * 1024 * 1024, createdAt: 1, lastUsedAt: 1 },
-        { key: 'c', size: 50 * 1024 * 1024, createdAt: 1, lastUsedAt: 3 },
+        { key: 'a', size: 800 * 1024 * 1024, createdAt: 1, lastUsedAt: 5 },
+        { key: 'b', size: 700 * 1024 * 1024, createdAt: 1, lastUsedAt: 1 },
+        { key: 'c', size: 500 * 1024 * 1024, createdAt: 1, lastUsedAt: 3 },
       ],
       max,
     ),
   ).toEqual(['b', 'c']);
   expect(
     handle.selectLruEvictions(
-      [{ key: 'a', size: 50 * 1024 * 1024, createdAt: 1, lastUsedAt: 1 }],
+      [{ key: 'a', size: 500 * 1024 * 1024, createdAt: 1, lastUsedAt: 1 }],
       max,
     ),
   ).toEqual([]);
 });
 
-test('cache writes enforce the 100 MB LRU cap', async () => {
+test('cache writes enforce the 1 GB LRU cap', async () => {
+  let idleCallback: (() => void) | null = null;
   const harness = createHarness({
+    requestIdleCallback: (callback) => {
+      idleCallback = callback;
+      return 1;
+    },
     fetchImpl: () =>
       Promise.resolve(
         new Response(JSON.stringify({ fresh: true }), { status: 200 }),
@@ -250,14 +258,14 @@ test('cache writes enforce the 100 MB LRU cap', async () => {
   await harness.storage.put({
     key: 'oldest',
     body: '{}',
-    size: 60 * 1024 * 1024,
+    size: 700 * 1024 * 1024,
     createdAt: harness.now(),
     lastUsedAt: 1,
   });
   await harness.storage.put({
     key: 'middle',
     body: '{}',
-    size: 50 * 1024 * 1024,
+    size: 500 * 1024 * 1024,
     createdAt: harness.now(),
     lastUsedAt: 2,
   });
@@ -268,6 +276,9 @@ test('cache writes enforce the 100 MB LRU cap', async () => {
   });
   expect(response.status).toBe(200);
   await harness.handle.waitForPending();
+  expect(idleCallback).not.toBeNull();
+  idleCallback!();
+  await harness.handle.waitForPending();
 
   const entries = await harness.storage.entries();
   const keys = entries.map((entry) => entry.key);
@@ -275,10 +286,10 @@ test('cache writes enforce the 100 MB LRU cap', async () => {
   expect(keys).not.toContain('oldest');
   expect(keys).toContain('middle');
   const total = entries.reduce((sum, entry) => sum + entry.size, 0);
-  expect(total).toBeLessThanOrEqual(100 * 1024 * 1024);
+  expect(total).toBeLessThanOrEqual(1024 * 1024 * 1024);
 });
 
-test('startup purge removes entries older than 7 days', async () => {
+test('startup purge removes entries older than 30 days', async () => {
   const storage = new MemoryStorage();
   const probe = createHarness({ storage });
   const day = 24 * 60 * 60 * 1000;
@@ -287,18 +298,41 @@ test('startup purge removes entries older than 7 days', async () => {
     'account-1',
   );
   expect(key).toEqual(expect.any(String));
+  const recentKey = probe.handle.buildCacheKey(
+    { browseId: 'FEmusic_explore' },
+    'account-1',
+  );
+  expect(recentKey).toEqual(expect.any(String));
   const now = probe.now();
   await storage.put({
     key: key!,
     body: '{"stale":true}',
     size: 14,
-    createdAt: now - (8 * day),
-    lastUsedAt: now,
+    createdAt: now - (60 * day),
+    lastUsedAt: now - (31 * day),
+  });
+  await storage.put({
+    key: recentKey!,
+    body: '{"recent":true}',
+    size: 15,
+    createdAt: now - (60 * day),
+    lastUsedAt: now - day,
   });
 
-  const harness = createHarness({ storage, startAt: now });
+  let idleCallback: (() => void) | null = null;
+  const harness = createHarness({
+    storage,
+    startAt: now,
+    requestIdleCallback: (callback) => {
+      idleCallback = callback;
+      return 1;
+    },
+  });
+  expect(idleCallback).not.toBeNull();
+  idleCallback!();
   await harness.handle.waitForPending();
   expect(await storage.get(key!)).toBeUndefined();
+  expect(await storage.get(recentKey!)).toBeDefined();
 });
 
 test('SWR serves cached JSON and revalidates in the background', async () => {
@@ -386,7 +420,7 @@ test('expired entries are not served and get replaced by the network response', 
   expect(await first.json()).toEqual({ revision: 1 });
   await harness.handle.waitForPending();
 
-  harness.advanceTime(8 * 24 * 60 * 60 * 1000);
+  harness.advanceTime(31 * 24 * 60 * 60 * 1000);
   const second = await harness.windowLike.fetch!('/youtubei/v1/browse', init);
   expect(await second.json()).toEqual({ revision: 2 });
   await harness.handle.waitForPending();
