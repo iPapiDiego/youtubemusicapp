@@ -6,17 +6,6 @@
  * https://github.com/gorhill/uBlock/blob/5de0ce975753b7565759ac40983d31978d1f84ca/assets/resources/scriptlets.js#L704
  */
 
-import type { ContextBridge } from 'electron';
-
-interface PrunableResponse {
-  playerAds?: unknown;
-  adPlacements?: unknown;
-  adSlots?: unknown;
-  playerResponse?: PrunableResponse;
-  ytInitialPlayerResponse?: PrunableResponse;
-  [key: string]: unknown;
-}
-
 type PropertyOwner = Record<string, unknown>;
 
 interface TrapHandler {
@@ -30,29 +19,8 @@ let injected = false;
 
 export const isInjected = (): boolean => injected;
 
-export const inject = (contextBridge: ContextBridge): void => {
+export const inject = (): void => {
   injected = true;
-  {
-    const pruner = (o: PrunableResponse): PrunableResponse => {
-      delete o.playerAds;
-      delete o.adPlacements;
-      delete o.adSlots;
-      if (o.playerResponse) {
-        delete o.playerResponse.playerAds;
-        delete o.playerResponse.adPlacements;
-        delete o.playerResponse.adSlots;
-      }
-      if (o.ytInitialPlayerResponse) {
-        delete o.ytInitialPlayerResponse.playerAds;
-        delete o.ytInitialPlayerResponse.adPlacements;
-        delete o.ytInitialPlayerResponse.adSlots;
-      }
-
-      return o;
-    };
-
-    contextBridge.exposeInMainWorld('_pruner', pruner);
-  }
 
   const chains = [
     {

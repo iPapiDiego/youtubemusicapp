@@ -1,4 +1,4 @@
-import { contextBridge, webFrame, type BrowserWindow } from 'electron';
+import { webFrame, type BrowserWindow } from 'electron';
 
 import { t } from '@/i18n';
 import { createPlugin } from '@/utils';
@@ -10,6 +10,7 @@ import {
 } from './blocker';
 import { inject, isInjected } from './injectors/inject';
 import injectCliqzPreload from './injectors/inject-cliqz-preload';
+import { PRUNER_SCRIPT } from './injectors/pruner-script';
 import { blockers } from './types';
 
 export interface TrackerBlockerConfig {
@@ -107,23 +108,12 @@ export default createPlugin({
   },
   preload: {
     // see #1478
-    script: `const _prunerFn = window._pruner;
-    window._pruner = undefined;
-    JSON.parse = new Proxy(JSON.parse, {
-      apply() {
-        return _prunerFn(Reflect.apply(...arguments));
-      },
-    });
-    Response.prototype.json = new Proxy(Response.prototype.json, {
-      apply() {
-        return Reflect.apply(...arguments).then((o) => _prunerFn(o));
-      },
-    }); 0`,
+    script: PRUNER_SCRIPT,
     async start({ getConfig }) {
       const config = await getConfig();
 
       if (config.blocker === blockers.InPlayer && !isInjected()) {
-        inject(contextBridge);
+        inject();
         await webFrame.executeJavaScript(this.script);
       } else if (config.blocker === blockers.WithBlocklists) {
         await injectCliqzPreload();
@@ -131,7 +121,7 @@ export default createPlugin({
     },
     async onConfigChange(newConfig) {
       if (newConfig.blocker === blockers.InPlayer && !isInjected()) {
-        inject(contextBridge);
+        inject();
         await webFrame.executeJavaScript(this.script);
       }
     },
