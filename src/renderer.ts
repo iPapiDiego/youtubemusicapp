@@ -21,6 +21,7 @@ import {
 } from './loader/renderer';
 import { startingPages } from './providers/extracted-data';
 import { setupFullscreenLyricsNotice } from './providers/fullscreen-lyrics-notice';
+import { setupPlayerPageIntent } from './providers/player-page-intent';
 import { setupSongInfo } from './providers/song-info-front';
 import {
   installStartPaused,
@@ -775,6 +776,7 @@ const preload = async () => {
 };
 
 const main = async () => {
+  setupPlayerPageIntent();
   await loadAllRendererPlugins();
   setupFullscreenControls();
   setupVideoSurfaceKeeper();
