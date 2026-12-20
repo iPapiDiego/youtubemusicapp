@@ -77,7 +77,11 @@ function initializeMusicPreload() {
   // @ts-expect-error dummy
   globalThis.customElements = { define() {} };
 
-  new MutationObserver((mutations, observer) => {
+  // El adaptador va en el HTML estático de YouTube Music, así que aparece
+  // antes de DOMContentLoaded: pasado ese punto el observador global ya no
+  // tiene nada que buscar y se desconecta (si no, vigilaría todo el documento
+  // durante toda la sesión).
+  const removeEs5Adapter = (mutations: MutationRecord[]): boolean => {
     for (const mutation of mutations) {
       for (const node of mutation.addedNodes) {
         const elem = node as HTMLElement;
@@ -92,12 +96,26 @@ function initializeMusicPreload() {
           continue;
 
         script.remove();
-
-        observer.disconnect();
-        return;
+        return true;
       }
     }
-  }).observe(document, { subtree: true, childList: true });
+    return false;
+  };
+  const adapterObserver = new MutationObserver((mutations, observer) => {
+    if (removeEs5Adapter(mutations)) observer.disconnect();
+  });
+  adapterObserver.observe(document, { subtree: true, childList: true });
+  const stopAdapterObserver = () => {
+    removeEs5Adapter(adapterObserver.takeRecords());
+    adapterObserver.disconnect();
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', stopAdapterObserver, {
+      once: true,
+    });
+  } else {
+    stopAdapterObserver();
+  }
 
   loadI18n().then(async () => {
     await setLanguage(config.get('options.language') ?? 'en');
