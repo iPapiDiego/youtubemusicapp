@@ -1,9 +1,10 @@
 import fs, { promises } from 'node:fs';
 import path from 'node:path';
 
-import { ElectronBlocker } from '@ghostery/adblocker-electron';
 import { app, net } from 'electron';
 import * as z from 'zod';
+
+import type { ElectronBlocker } from '@ghostery/adblocker-electron';
 
 let blocker: ElectronBlocker | undefined;
 
@@ -48,6 +49,9 @@ export const loadTrackerBlockerEngine = async (
   ];
 
   try {
+    // Solo el modo WithBlocklists necesita el motor de Ghostery: se carga aquí,
+    // no al importar el plugin (el modo por defecto, InPlayer, no lo usa).
+    const { ElectronBlocker } = await import('@ghostery/adblocker-electron');
     blocker = await ElectronBlocker.fromLists(
       (url: string) => net.fetch(url),
       lists,
