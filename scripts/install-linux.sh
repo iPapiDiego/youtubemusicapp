@@ -22,6 +22,8 @@ LATEST_VERSION=""
 INSTALLED_KIND=""
 INSTALLED_VERSION=""
 tmpdir=""
+# Archivo temporal junto al destino que se borra si el script termina antes del mv.
+STAGED_FILE=""
 
 log() {
   printf '%s\n' "$*"
@@ -48,6 +50,16 @@ Opciones:
 
 Tras instalar queda el comando ~/.local/bin/youtube-music-update.
 EOF
+}
+
+# Limpieza al salir (también tras un fallo o Ctrl+C): descargas y .new a medias.
+cleanup() {
+  if [[ -n "${STAGED_FILE}" ]]; then
+    rm -f "${STAGED_FILE}"
+  fi
+  if [[ -n "${tmpdir}" ]]; then
+    rm -rf "${tmpdir}"
+  fi
 }
 
 # Ejecuta un comando con privilegios: directo si ya eres root, con sudo si no.
@@ -176,9 +188,11 @@ install_appimage() {
 
   mkdir -p "${apps_dir}" "${icon_dir}" "${desktop_dir}"
   # Reemplazo atómico: se copia junto al destino y se renombra encima.
+  STAGED_FILE="${staged}"
   cp "${FETCHED_PATH}" "${staged}"
   chmod +x "${staged}"
   mv -f "${staged}" "${appimage_dest}"
+  STAGED_FILE=""
 
   vfile="$(appimage_version_file)"
   mkdir -p "$(dirname "${vfile}")"
@@ -222,6 +236,7 @@ install_update_command() {
   local staged="${bin_dir}/.youtube-music-update.new.$$"
 
   mkdir -p "${bin_dir}"
+  STAGED_FILE="${staged}"
   cat >"${staged}" <<EOF
 #!/usr/bin/env bash
 # Generado por install-linux.sh: actualiza YouTube Music a la última release.
@@ -229,6 +244,7 @@ curl -fsSL ${RAW_SCRIPT_URL} | bash -s -- --update "\$@"
 EOF
   chmod +x "${staged}"
   mv -f "${staged}" "${cmd_path}"
+  STAGED_FILE=""
 
   log "Para actualizar más adelante: youtube-music-update"
   case ":${PATH}:" in
@@ -326,7 +342,9 @@ main() {
   command -v curl >/dev/null 2>&1 || die "Se necesita curl para descargar YouTube Music."
 
   tmpdir="$(mktemp -d)"
-  trap 'rm -rf "${tmpdir}"' EXIT
+  trap cleanup EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
 
   detect_installed
   local manager kind current=""
@@ -359,20 +377,36 @@ main() {
   case "${manager}" in
     apt)
       fetch "${DEB_NAME}"
-      log "Instalando ${DEB_NAME} con apt (se pedirá sudo)…"
-      run_root apt-get install -y "${FETCHED_PATH}"
+      if [[ "${FORCE_REINSTALL}" -eq 1 ]]; then
+        log "Reinstalando ${DEB_NAME} con apt (se pedirá sudo)…"
+        run_root apt-get install -y --reinstall "${FETCHED_PATH}"
+      else
+        log "Instalando ${DEB_NAME} con apt (se pedirá sudo)…"
+        run_root apt-get install -y "${FETCHED_PATH}"
+      fi
       log "YouTube Music instalado. Búscalo como «YouTube Music» en el menú de aplicaciones."
       ;;
     dnf)
       fetch "${RPM_NAME}"
-      log "Instalando ${RPM_NAME} con dnf (se pedirá sudo)…"
-      run_root dnf install -y "${FETCHED_PATH}"
+      # dnf reinstall solo funciona si el paquete ya está instalado.
+      if [[ "${FORCE_REINSTALL}" -eq 1 && "${INSTALLED_KIND}" == "rpm" ]]; then
+        log "Reinstalando ${RPM_NAME} con dnf (se pedirá sudo)…"
+        run_root dnf reinstall -y "${FETCHED_PATH}"
+      else
+        log "Instalando ${RPM_NAME} con dnf (se pedirá sudo)…"
+        run_root dnf install -y "${FETCHED_PATH}"
+      fi
       log "YouTube Music instalado. Búscalo como «YouTube Music» en el menú de aplicaciones."
       ;;
     zypper)
       fetch "${RPM_NAME}"
-      log "Instalando ${RPM_NAME} con zypper (se pedirá sudo)…"
-      run_root zypper --non-interactive install "${FETCHED_PATH}"
+      if [[ "${FORCE_REINSTALL}" -eq 1 ]]; then
+        log "Reinstalando ${RPM_NAME} con zypper (se pedirá sudo)…"
+        run_root zypper --non-interactive install --force "${FETCHED_PATH}"
+      else
+        log "Instalando ${RPM_NAME} con zypper (se pedirá sudo)…"
+        run_root zypper --non-interactive install "${FETCHED_PATH}"
+      fi
       log "YouTube Music instalado. Búscalo como «YouTube Music» en el menú de aplicaciones."
       ;;
     *)

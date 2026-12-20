@@ -13,6 +13,22 @@ Descarga el instalador desde [Releases](https://github.com/iPapiDiego/youtubemus
 
 La app no está firmada: la primera vez ábrela con clic derecho → **Abrir**; si macOS la bloquea, ve a **Ajustes → Privacidad y seguridad → Abrir igualmente**.
 
+#### Actualizar en macOS
+
+Un solo comando detecta tu Mac (Apple Silicon o Intel), compara la versión instalada en `/Applications/YouTube Music.app` con la última release y solo descarga si hay una más nueva (cierra la app si está abierta, copia la nueva, quita la cuarentena y no pide `sudo` salvo que `/Applications` no sea escribible). También sirve para instalarla la primera vez:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/iPapiDiego/youtubemusicapp/main/scripts/update-mac.sh | bash
+```
+
+El script deja el comando `youtube-music-update` en `~/.local/bin` (si esa carpeta no está en tu `PATH`, te avisa de cómo añadirla). Desde entonces basta con:
+
+```bash
+youtube-music-update
+```
+
+Si ya tienes la última versión, lo dice y no hace nada; añade `--force` para reinstalarla igualmente (`youtube-music-update --force`).
+
 ### Linux (x86_64)
 
 Instalación automática con un solo comando (detecta `apt`, `dnf` o `zypper` y elige `.deb`, `.rpm` o AppImage):
