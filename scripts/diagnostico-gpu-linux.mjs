@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 const APP_PACKAGE = 'glassy-music-nankill';
 const WATCH_URL = 'https://music.youtube.com/watch?v=fJ9rUzIMcZQ';
 const SETTLE_MS = 3000;
+const COUNTDOWN_S = 10;
 const MEASURE_MS = 10000;
 const RAF_EXTRA_TIMEOUT_MS = 3000;
 const STARTUP_TIMEOUT_MS = 45000;
@@ -24,7 +25,8 @@ const PHASES = [
   {
     label: '1 visible+foco',
     title: 'Visible y enfocada',
-    action: 'Deja la ventana de YouTube Music visible y con el foco (haz clic dentro de ella si hace falta).',
+    action: 'Haz clic dentro de la ventana de YouTube Music para que quede visible y con el foco.',
+    actionAfterEnter: true,
   },
   {
     label: '2 terminal',
@@ -44,12 +46,14 @@ const PHASES = [
   {
     label: '5 pantalla completa',
     title: 'Tapada por una ventana a pantalla completa',
-    action: 'Restaura YouTube Music si hace falta y abre otra aplicación o ventana en pantalla completa que tape por completo la ventana de YouTube Music.',
+    action: 'Pon esta misma terminal a pantalla completa con F11 (opción fácil) o abre otra aplicación o ventana en pantalla completa que tape por completo la ventana de YouTube Music.',
+    actionAfterEnter: true,
   },
   {
     label: '6 restaurada',
     title: 'Restaurada',
-    action: 'Sal de la pantalla completa, restaura YouTube Music y deja su ventana visible y enfocada.',
+    action: 'Si la terminal estaba a pantalla completa, sal con F11; restaura YouTube Music y haz clic dentro de ella para que quede visible y enfocada.',
+    actionAfterEnter: true,
   },
 ];
 
@@ -1380,12 +1384,26 @@ async function createPrompter() {
   };
 }
 
-async function askEnter(prompter, text) {
+async function askEnter(prompter, text, promptText = 'Pulsa Enter cuando esté listo… ') {
   prompter.clearPending();
-  process.stdout.write(`\n${text}\nPulsa Enter cuando esté listo… `);
+  process.stdout.write(`\n${text}\n${promptText}`);
   const line = await prompter.waitLine();
   if (line === null) throw new Error('Se cerró la entrada antes de completar las fases.');
   process.stdout.write('\n');
+}
+
+async function actionCountdown(seconds, actionText) {
+  process.stdout.write(`  Cuenta atrás de ${seconds} s: ${actionText}\n`);
+  for (let remaining = seconds; remaining > 0; remaining -= 1) {
+    process.stdout.write(`\r  Tiempo para la acción: ${remaining} s   `);
+    await sleep(1000);
+  }
+  process.stdout.write('\r  Fin de la cuenta atrás; empezando a medir…            \n');
+}
+
+function ringBell() {
+  // \a (BEL): avisa de que la medición de la fase ha terminado.
+  process.stdout.write('\x07');
 }
 
 // --- Lanzamiento y apagado de la app ----------------------------------------
@@ -1721,7 +1739,9 @@ async function main() {
     process.stdout.write(`App: ${appVersion} (${appInfo.kind}) · Chromium/Electron: ${chromiumLine}\n`);
     process.stdout.write(`Backend de ventana de la app: ${backend.label} (${backend.detail})\n`);
     process.stdout.write(`URL abierta por CDP: ${WATCH_URL}${navResult.hasWatch ? '' : ` (redirigida a ${navResult.host || 'otro destino'})`}\n`);
-    process.stdout.write('\nFases guiadas: en cada una te pediré una acción; espera ~3 s y se mide ~10 s de GPU y ~10 s de rAF.\n');
+    process.stdout.write(
+      `\nFases guiadas: en las fases 1, 5 y 6 primero pulsarás Enter y tendrás ${COUNTDOWN_S} s de cuenta atrás para hacer la acción; en las fases 2, 3 y 4 harás la acción y luego pulsarás Enter. Se miden ~10 s de GPU y ~10 s de rAF; un pitido avisará al terminar cada fase.\n`,
+    );
 
     prompter = await createPrompter();
     const rows = [];
@@ -1739,12 +1759,21 @@ async function main() {
 
     for (let i = 0; i < PHASES.length; i += 1) {
       const phase = PHASES[i];
-      await askEnter(
-        prompter,
-        `[Fase ${i + 1}/${PHASES.length}] ${phase.title}\n  ${phase.action}`,
-      );
-      process.stdout.write(`  Estabilizando ${(SETTLE_MS / 1000).toFixed(0)} s…\n`);
-      await sleep(SETTLE_MS);
+      if (phase.actionAfterEnter) {
+        await askEnter(
+          prompter,
+          `[Fase ${i + 1}/${PHASES.length}] ${phase.title}\n  Primero pulsa Enter. Después, durante la cuenta atrás de ${COUNTDOWN_S} s, haz la acción: ${phase.action}`,
+          `Pulsa Enter ahora para empezar la cuenta atrás de ${COUNTDOWN_S} s… `,
+        );
+        await actionCountdown(COUNTDOWN_S, phase.action);
+      } else {
+        await askEnter(
+          prompter,
+          `[Fase ${i + 1}/${PHASES.length}] ${phase.title}\n  ${phase.action}`,
+        );
+        process.stdout.write(`  Estabilizando ${(SETTLE_MS / 1000).toFixed(0)} s…\n`);
+        await sleep(SETTLE_MS);
+      }
 
       // Primero la GPU (sin tocar la página), después el rAF por CDP.
       const gpu = await measureGpuWindow({
@@ -1760,6 +1789,7 @@ async function main() {
       if (described.nvidiaZero) anyNvidiaZero = true;
       rows.push(described.row);
       process.stdout.write(`${described.detailLines.join('\n')}\n`);
+      ringBell();
     }
 
     const notes = [

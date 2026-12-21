@@ -140,15 +140,23 @@ find_app() {
 }
 
 # Devuelve el PID de una instancia abierta de la app (sin tocar procesos ajenos).
+# Mira /proc/<pid>/exe (ruta real igual a la app o basename glassy-music-nankill)
+# y, para AppImage, la variable APPIMAGE de /proc/<pid>/environ. No compara texto
+# de cmdline: el propio script, sus subshells, un editor o un tail llevan la ruta
+# en argv y darían falsos positivos.
 find_running_instance() {
   local app="$1"
   local app_real
   local base
   local proc_dir
   local pid
-  local cmd
   local exe
+  local exe_base
   local envs
+  local line
+  local image
+  local image_real
+  local self_pid="${BASHPID:-$$}"
 
   app_real="${app}"
   if command -v readlink >/dev/null 2>&1; then
@@ -159,20 +167,35 @@ find_running_instance() {
   for proc_dir in /proc/[0-9]*; do
     [[ -d "${proc_dir}" ]] || continue
     pid="${proc_dir#/proc/}"
-    [[ "${pid}" == "$$" || "${pid}" == "${PPID:-0}" ]] && continue
-    cmd="$(tr '\0' ' ' <"${proc_dir}/cmdline" 2>/dev/null || true)"
-    [[ -n "${cmd}" ]] || continue
+    # Excluye el propio script, la subshell que ejecuta la función y su padre.
+    [[ "${pid}" == "$$" || "${pid}" == "${self_pid}" || "${pid}" == "${PPID:-0}" ]] && continue
     exe="$(readlink "${proc_dir}/exe" 2>/dev/null || true)"
-    if [[ "${exe}" == "${app_real}" || "${exe}" == "${app}" || "${cmd}" == *"${app}"* || "${cmd}" == *"${base}"* || "${cmd}" == *"glassy-music-nankill"* || "${cmd}" == *"YouTube-Music.AppImage"* ]]; then
-      printf '%s' "${pid}"
-      return 0
-    fi
-    if [[ "${base}" == *.AppImage ]]; then
-      envs="$(tr '\0' '\n' <"${proc_dir}/environ" 2>/dev/null || true)"
-      if [[ "${envs}" == *"APPIMAGE=${app}"* ]]; then
+    exe="${exe%" (deleted)"}"
+    if [[ -n "${exe}" ]]; then
+      exe_base="$(basename "${exe}")"
+      if [[ "${exe}" == "${app_real}" || "${exe}" == "${app}" || "${exe_base}" == "glassy-music-nankill" ]]; then
         printf '%s' "${pid}"
         return 0
       fi
+    fi
+    if [[ "${base}" == *.AppImage || "${app_real}" == *.AppImage ]]; then
+      envs="$(tr '\0' '\n' <"${proc_dir}/environ" 2>/dev/null || true)"
+      while IFS= read -r line; do
+        case "${line}" in
+          APPIMAGE=*)
+            image="${line#APPIMAGE=}"
+            [[ -n "${image}" ]] || continue
+            image_real="${image}"
+            if command -v readlink >/dev/null 2>&1; then
+              image_real="$(readlink -f "${image}" 2>/dev/null || printf '%s' "${image}")"
+            fi
+            if [[ "${image}" == "${app}" || "${image}" == "${app_real}" || "${image_real}" == "${app_real}" ]]; then
+              printf '%s' "${pid}"
+              return 0
+            fi
+            ;;
+        esac
+      done <<<"${envs}"
     fi
   done
   return 1
