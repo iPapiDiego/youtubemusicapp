@@ -10,6 +10,7 @@ import { isTesting } from '@/utils/testing';
 
 import { createBackend, RELEASES_URL } from './backends';
 import { createUpdateController, describeError } from './controller';
+import { removeOrphanTempDirs } from './temp';
 
 export type {
   UpdateState,
@@ -18,10 +19,12 @@ export type {
   UpdateStep,
 } from './types';
 
+const backend = createBackend();
+
 // Importarlo no toca la red: electron-updater se crea en la primera búsqueda.
 export const updater = createUpdateController({
   currentVersion: app.getVersion(),
-  backend: createBackend(),
+  backend,
   settings: {
     getAutoInstall: () => config.get('options.autoInstallUpdates') === true,
     setAutoInstall: (value) => config.set('options.autoInstallUpdates', value),
@@ -63,6 +66,14 @@ const syncAppImageVersionFile = () => {
 export const setupUpdaterLifecycle = () => {
   if (isTesting()) return;
   syncAppImageVersionFile();
+  // En segundo plano: el arranque no espera.
+  removeOrphanTempDirs(app.getPath('temp')).catch((error: unknown) => {
+    console.warn(
+      `[updater] No se pudieron limpiar temporales: ${describeError(error)}`,
+    );
+  });
+  // 'quit' llega cuando ya no habrá instalación al cerrar.
+  app.on('quit', () => backend.removeTempOnQuit());
 
   let systemShutdown = false;
   powerMonitor.on('shutdown', () => {

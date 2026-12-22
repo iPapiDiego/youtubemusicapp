@@ -68,7 +68,7 @@ test('manualOnly abre la release y oculta el interruptor', () => {
 test('menú y búsqueda al abrir según el estado', () => {
   for (const status of ['available', 'downloading', 'ready'] as const) {
     expect(isUpdatePending(status), status).toBe(true);
-    expect(shouldCheckOnOpen(status), status).toBe(false);
+    expect(shouldCheckOnOpen(status), status).toBe(status === 'available');
   }
   for (const status of ['idle', 'up-to-date', 'error'] as const) {
     expect(isUpdatePending(status), status).toBe(false);

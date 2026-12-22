@@ -31,6 +31,6 @@ export const registerAboutIpc = (ipc: AboutIpcMain, updater: AboutUpdater) => {
 export const isUpdatePending = (status: UpdateStatus) =>
   status === 'available' || status === 'downloading' || status === 'ready';
 
-/** Al abrir About se busca, salvo que ya haya algo en marcha que mostrar. */
+/** Al abrir About se busca, salvo con una descarga o instalación en marcha. */
 export const shouldCheckOnOpen = (status: UpdateStatus) =>
-  !isUpdatePending(status) && status !== 'installing';
+  status !== 'downloading' && status !== 'ready' && status !== 'installing';

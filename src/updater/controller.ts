@@ -40,6 +40,7 @@ export const createUpdateController = ({
   const listeners = new Set<(state: UpdateState) => void>();
   let snapshot: Snapshot = { status: 'idle', currentVersion, manualOnly };
   let silentCheck = false;
+  let refreshing: Promise<void> | null = null;
 
   const getState = (): UpdateState => ({
     ...snapshot,
@@ -86,6 +87,11 @@ export const createUpdateController = ({
 
   const download = async (): Promise<void> => {
     if (!canEnter('available', 'download')) return;
+    if (refreshing) {
+      // La versión puede cambiar: se descarga la que quede tras la búsqueda.
+      await refreshing;
+      return download();
+    }
     if (manualOnly) {
       try {
         await openReleasePage();
@@ -112,6 +118,33 @@ export const createUpdateController = ({
     }
   };
 
+  const downloadIfAutomatic = () => {
+    if (settings.getAutoInstall() && !manualOnly) {
+      // No se espera: el progreso llega por subscribe(). Nunca rechaza.
+      download().catch(() => {});
+    }
+  };
+
+  // Vuelve a buscar con una versión ya ofrecida: el estado sigue en
+  // 'available' para que ni el botón ni el menú parpadeen.
+  const refresh = async (): Promise<void> => {
+    try {
+      const found = await backend.check();
+      refreshing = null;
+      if (!found || !isNewerVersion(found.version, currentVersion)) {
+        setState({ status: 'up-to-date' });
+        return;
+      }
+      if (found.version !== snapshot.version) {
+        setState({ status: 'available', version: found.version });
+      }
+      downloadIfAutomatic();
+    } catch (error) {
+      refreshing = null;
+      logger?.warn(`Búsqueda fallida: ${describeError(error)}`);
+    }
+  };
+
   const runCheck = async (silent: boolean): Promise<void> => {
     const { status } = snapshot;
     if (status === 'checking') {
@@ -127,6 +160,11 @@ export const createUpdateController = ({
     ) {
       return;
     }
+    if (status === 'available') {
+      refreshing ??= refresh();
+      await refreshing;
+      return;
+    }
 
     silentCheck = silent;
     setState({ status: 'checking' });
@@ -137,10 +175,7 @@ export const createUpdateController = ({
         return;
       }
       setState({ status: 'available', version: found.version });
-      if (settings.getAutoInstall() && !manualOnly) {
-        // No se espera: el progreso llega por subscribe(). Nunca rechaza.
-        download().catch(() => {});
-      }
+      downloadIfAutomatic();
     } catch (error) {
       if (silentCheck) {
         logger?.warn(`Búsqueda al arrancar fallida: ${describeError(error)}`);

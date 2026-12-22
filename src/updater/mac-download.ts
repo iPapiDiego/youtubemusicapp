@@ -17,6 +17,8 @@ export interface VerifiedDownloadOptions {
   tmpRoot: string;
   fetcher: (url: string, init: { signal: AbortSignal }) => Promise<Response>;
   onProgress: (percent: number) => void;
+  /** Avisa del directorio nada más crearlo, para poder borrarlo al salir. */
+  onDirectory?: (directory: string) => void;
   idleMs?: number;
 }
 
@@ -32,9 +34,11 @@ export const downloadVerified = async ({
   tmpRoot,
   fetcher,
   onProgress,
+  onDirectory,
   idleMs = DEFAULT_IDLE_MS,
 }: VerifiedDownloadOptions): Promise<{ directory: string; path: string }> => {
   const directory = await mkdtemp(join(tmpRoot, 'glassy-update-'));
+  onDirectory?.(directory);
   const path = join(directory, fileName);
   const abort = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;

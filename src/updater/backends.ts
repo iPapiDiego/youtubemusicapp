@@ -14,10 +14,12 @@ import semver from 'semver';
 
 import { installKeepingAppImage } from './appimage-guard';
 import { describeError } from './controller';
+import { toDownloadError } from './download-error';
 import { detectKind } from './kind';
 import { downloadVerified } from './mac-download';
 import { pickMacFile, resolveAppBundle } from './mac-files';
 import { MAC_SWAP_SCRIPT } from './mac-swap';
+import { createOwnTemp } from './temp';
 import { UpdateError, type UpdateBackend, type UpdateKind } from './types';
 
 export const RELEASES_URL =
@@ -91,7 +93,10 @@ const createUpdater = (kind: UpdateKind): AppUpdater => {
   return updater;
 };
 
-export const createBackend = (): UpdateBackend => {
+export const createBackend = (): UpdateBackend & {
+  removeTempOnQuit(): void;
+} => {
+  const temp = createOwnTemp();
   const kind = currentKind();
   let instance: AppUpdater | undefined;
   const updater = () => (instance ??= createUpdater(kind));
@@ -107,7 +112,7 @@ export const createBackend = (): UpdateBackend => {
 
   const discardDownload = async () => {
     if (!downloaded) return;
-    await rm(downloaded.directory, { recursive: true, force: true });
+    await temp.discard(downloaded.directory);
     downloaded = null;
   };
 
@@ -129,6 +134,7 @@ export const createBackend = (): UpdateBackend => {
       tmpRoot: app.getPath('temp'),
       fetcher: (url, init) => net.fetch(url, init),
       onProgress,
+      onDirectory: (directory) => temp.add(directory),
     });
     downloaded = { ...result, version };
   };
@@ -236,6 +242,8 @@ export const createBackend = (): UpdateBackend => {
     current.on('download-progress', report);
     try {
       await current.downloadUpdate();
+    } catch (error) {
+      throw toDownloadError(error);
     } finally {
       current.off('download-progress', report);
     }
@@ -311,6 +319,7 @@ export const createBackend = (): UpdateBackend => {
 
   return {
     kind,
+    removeTempOnQuit: () => temp.removeOnQuit(),
     check,
     download: (onProgress) =>
       process.platform === 'darwin'
@@ -318,7 +327,7 @@ export const createBackend = (): UpdateBackend => {
         : downloadLinux(onProgress),
     install: ({ relaunch }) =>
       process.platform === 'darwin'
-        ? installMac(relaunch)
+        ? temp.hold(() => installMac(relaunch))
         : installLinux(relaunch),
   };
 };
