@@ -22,6 +22,7 @@ import {
 import { startingPages } from './providers/extracted-data';
 import { setupFullscreenLyricsNotice } from './providers/fullscreen-lyrics-notice';
 import { setupPlayerPageIntent } from './providers/player-page-intent';
+import { setupPromoDialog } from './providers/promo-dialog';
 import { setupSongInfo } from './providers/song-info-front';
 import {
   installStartPaused,
@@ -864,5 +865,8 @@ const initObserver = async () => {
     subtree: true,
   });
 };
+
+// A promo dialog can block every click before the player exists.
+setupPromoDialog();
 
 initObserver().then(preload).then(main);
