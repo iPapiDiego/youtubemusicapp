@@ -3,6 +3,8 @@ import { isPlaybackGesture } from './start-paused';
 export const STILL_THERE_RENDERER_TAG = 'ytmusic-you-there-renderer';
 export const STILL_THERE_DIALOG_TAG = 'tp-yt-paper-dialog';
 export const STILL_THERE_BACKDROP_TAG = 'tp-yt-iron-overlay-backdrop';
+/** The dismiss plugin announces it is about to close the warning dialog. */
+export const STILL_THERE_PLUGIN_DISMISS_EVENT = 'still-there:plugin-dismiss';
 /** How often `window._lact` is refreshed while music is playing. */
 export const STILL_THERE_REFRESH_MS = 60_000;
 /** Do not insist on resuming within this window after a resume attempt. */
@@ -458,6 +460,10 @@ export const setupStillThere = (
     onPlaybackEnded();
   };
 
+  const onPluginDismiss = (): void => {
+    scan();
+  };
+
   const documentEvents: [string, (event: Event) => void, boolean][] = [
     ['pointerdown', onPointerDown, true],
     ['keydown', onKeyDown, true],
@@ -469,6 +475,7 @@ export const setupStillThere = (
   for (const [type, listener, capture] of documentEvents) {
     doc.addEventListener(type, listener, capture);
   }
+  doc.addEventListener(STILL_THERE_PLUGIN_DISMISS_EVENT, onPluginDismiss);
 
   const ipc = win.ipcRenderer;
   if (ipc && typeof ipc.on === 'function') {
@@ -527,6 +534,7 @@ export const setupStillThere = (
     for (const [type, listener, capture] of documentEvents) {
       doc.removeEventListener(type, listener, capture);
     }
+    doc.removeEventListener(STILL_THERE_PLUGIN_DISMISS_EVENT, onPluginDismiss);
     handledDialogs.clear();
   };
 

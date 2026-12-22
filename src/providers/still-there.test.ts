@@ -5,6 +5,7 @@ import {
   setupStillThere,
   STILL_THERE_BACKDROP_CLEANUP_MS,
   STILL_THERE_COOLDOWN_MS,
+  STILL_THERE_PLUGIN_DISMISS_EVENT,
   STILL_THERE_REFRESH_MS,
   STILL_THERE_SCAN_MS,
   type StillThereEnvironment,
@@ -218,6 +219,20 @@ const createHarness = (initialState: number | undefined = 1) => {
   };
 };
 
+const simulatePluginDismiss = (h: ReturnType<typeof createHarness>) => {
+  h.document.dispatchEvent(
+    new h.window.CustomEvent(
+      STILL_THERE_PLUGIN_DISMISS_EVENT,
+    ) as unknown as Event,
+  );
+  for (const el of h.document.querySelectorAll('ytmusic-you-there-renderer')) {
+    const dialog = el.closest('tp-yt-paper-dialog');
+    if (!dialog) continue;
+    const closeable = dialog as HTMLElement & { close?: () => void };
+    if (typeof closeable.close === 'function') closeable.close();
+  }
+};
+
 test.describe('still there guard: prevention', () => {
   test('refreshes _lact at startup and every 60s while music is playing', () => {
     const h = createHarness(1);
@@ -428,6 +443,78 @@ test.describe('still there guard: warning dialog backup', () => {
     h.setState(2);
     h.dispatch('pause');
     expect(h.playCalls).toBe(1);
+    h.controller.dispose();
+  });
+});
+
+test.describe('still there guard: dismiss plugin handoff', () => {
+  test('resumes and cleans the backdrop when the dismiss plugin announces it', async () => {
+    const h = createHarness(1);
+    h.setState(2);
+    h.dispatch('pause');
+    const warning = h.createDialog({ leaveOrphan: true });
+    warning.open();
+    h.document.body.appendChild(warning.dialog);
+
+    simulatePluginDismiss(h);
+
+    expect(warning.closeCalls).toBe(2);
+    expect(h.playCalls).toBe(1);
+    expect(h.state).toBe(1);
+    expect(warning.backdrop?.isConnected).toBe(false);
+    expect(
+      h.document.querySelectorAll('tp-yt-iron-overlay-backdrop').length,
+    ).toBe(0);
+    await h.settle();
+    expect(h.playCalls).toBe(1);
+    h.controller.dispose();
+  });
+
+  test('does not resume from the plugin announcement when the user paused', async () => {
+    const h = createHarness(1);
+    h.controller.notifyUserIntent();
+    h.setState(2);
+    h.dispatch('pause');
+    const warning = h.createDialog({ leaveOrphan: true });
+    warning.open();
+    h.document.body.appendChild(warning.dialog);
+
+    simulatePluginDismiss(h);
+
+    expect(warning.closeCalls).toBe(2);
+    expect(h.playCalls).toBe(0);
+    expect(h.state).toBe(2);
+    expect(warning.backdrop?.isConnected).toBe(false);
+    expect(
+      h.document.querySelectorAll('tp-yt-iron-overlay-backdrop').length,
+    ).toBe(0);
+    await h.settle();
+    expect(h.playCalls).toBe(0);
+    h.controller.dispose();
+  });
+
+  test('closing the warning twice is harmless', async () => {
+    const h = createHarness(1);
+    h.setState(2);
+    h.dispatch('pause');
+    const warning = h.createDialog({ leaveOrphan: true });
+    warning.open();
+    h.document.body.appendChild(warning.dialog);
+
+    simulatePluginDismiss(h);
+    expect(warning.closeCalls).toBe(2);
+    expect(h.playCalls).toBe(1);
+    expect(warning.backdrop?.isConnected).toBe(false);
+
+    expect(() => simulatePluginDismiss(h)).not.toThrow();
+    expect(warning.closeCalls).toBe(3);
+    expect(h.playCalls).toBe(1);
+    expect(h.state).toBe(1);
+    expect(warning.backdrop?.isConnected).toBe(false);
+    await h.settle();
+    expect(
+      h.document.querySelectorAll('tp-yt-iron-overlay-backdrop').length,
+    ).toBe(0);
     h.controller.dispose();
   });
 });
