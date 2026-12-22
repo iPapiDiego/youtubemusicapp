@@ -10,9 +10,9 @@ body:
     options:
       - label: I use the latest version of Glassy Music (Application).
         required: true
-      - label: I have searched the [issue tracker](https://github.com/NanKillBro/glassy-music-nankill/issues) for a bug report that matches the one I want to file, without success.
+      - label: I have searched the [issue tracker](https://github.com/iPapiDiego/youtubemusicapp/issues) for a bug report that matches the one I want to file, without success.
         required: true
-      - label: I understand that **NanKillBro/glassy-music-nankill has NO affiliation with Google or YouTube**
+      - label: I understand that **iPapiDiego/youtubemusicapp has NO affiliation with Google or YouTube**
         required: true
 - type: input
   id: app-version

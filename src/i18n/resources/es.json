@@ -19,6 +19,22 @@
     "name": "Spanish"
   },
   "main": {
+    "about": {
+      "check": "Buscar actualizaciones",
+      "checking": "Buscando…",
+      "up-to-date": "Estás al día",
+      "update-to": "Actualizar a {{version}}",
+      "downloading": "Descargando… {{percent}} %",
+      "restart": "Reiniciar para instalar",
+      "installing": "Instalando…",
+      "retry": "Reintentar",
+      "open-release": "Abrir página de descarga",
+      "auto-update": "Actualización automática",
+      "error-network": "Sin conexión. Inténtalo de nuevo.",
+      "error-checksum": "La descarga está dañada.",
+      "error-install": "No se pudo instalar.",
+      "error-unknown": "Algo ha fallado."
+    },
     "console": {
       "did-finish-load": {
         "dev-tools": "Carga finalizada. DevTools abierto"
@@ -84,6 +100,7 @@
     },
     "menu": {
       "about": "Acerca de",
+      "about-update-available": "Acerca de • Actualización disponible",
       "navigation": {
         "label": "Navegación",
         "submenu": {

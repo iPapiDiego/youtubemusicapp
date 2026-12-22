@@ -66,7 +66,7 @@ export const buildDiscordButtons = (
   if (!config.hideGitHubButton) {
     buttons.push({
       label: 'View App On GitHub',
-      url: 'https://github.com/NanKillBro/glassy-music-nankill',
+      url: 'https://github.com/iPapiDiego/youtubemusicapp',
     });
   }
   return buttons.length ? buttons : undefined;

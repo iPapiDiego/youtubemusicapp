@@ -1,12 +1,15 @@
 import { net } from 'electron';
 import Store from 'electron-store';
 
+import { pickNewest } from './changelog-pick';
+
 import snapshotRaw from '../changelog.json?raw';
 
 const CHANGELOG_URLS = [
-  'https://raw.githubusercontent.com/NanKillBro/glassy-music-nankill/master/changelog.json',
-  'https://cdn.jsdelivr.net/gh/NanKillBro/glassy-music-nankill@master/changelog.json',
+  'https://raw.githubusercontent.com/iPapiDiego/youtubemusicapp/main/changelog.json',
+  'https://cdn.jsdelivr.net/gh/iPapiDiego/youtubemusicapp@main/changelog.json',
 ];
+const CACHE_ORIGIN = CHANGELOG_URLS[0];
 
 const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 const FETCH_TIMEOUT_MS = 5000;
@@ -40,6 +43,7 @@ export interface ChangelogPayload {
 
 interface CachedChangelog {
   fetchedAt: number;
+  origin?: string;
   etag?: string;
   payload: ChangelogPayload;
 }
@@ -180,7 +184,12 @@ const SNAPSHOT: ChangelogPayload = (() => {
 const readCache = (): CachedChangelog | null => {
   try {
     const cached = cacheStore.get('cache');
-    if (!cached || typeof cached.fetchedAt !== 'number') {
+    // Una caché de otro repositorio (o sin origen) se trata como inexistente.
+    if (
+      !cached ||
+      cached.origin !== CACHE_ORIGIN ||
+      typeof cached.fetchedAt !== 'number'
+    ) {
       return null;
     }
 
@@ -202,7 +211,7 @@ const readCache = (): CachedChangelog | null => {
 
 const writeCache = (value: CachedChangelog) => {
   try {
-    cacheStore.set('cache', value);
+    cacheStore.set('cache', { ...value, origin: CACHE_ORIGIN });
   } catch (error) {
     console.error('[changelog] Failed to write cache', error);
   }
@@ -257,7 +266,7 @@ const fetchChangelog = async (
 let inFlight: Promise<ChangelogPayload | null> | null = null;
 
 export const getChangelog = (): ChangelogPayload =>
-  readCache()?.payload ?? SNAPSHOT;
+  pickNewest(SNAPSHOT, readCache()?.payload ?? null);
 
 export const refreshChangelog = (
   force = false,
@@ -269,7 +278,7 @@ export const refreshChangelog = (
   inFlight = (async () => {
     const cached = readCache();
     if (!force && cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
-      return cached.payload;
+      return pickNewest(SNAPSHOT, cached.payload);
     }
 
     for (const url of CHANGELOG_URLS) {
@@ -281,7 +290,7 @@ export const refreshChangelog = (
       if (result.notModified) {
         if (cached) {
           writeCache({ ...cached, fetchedAt: Date.now() });
-          return cached.payload;
+          return pickNewest(SNAPSHOT, cached.payload);
         }
         continue;
       }
@@ -292,11 +301,11 @@ export const refreshChangelog = (
           etag: result.etag,
           payload: result.payload,
         });
-        return result.payload;
+        return pickNewest(SNAPSHOT, result.payload);
       }
     }
 
-    return cached?.payload ?? null;
+    return cached ? pickNewest(SNAPSHOT, cached.payload) : null;
   })().finally(() => {
     inFlight = null;
   });

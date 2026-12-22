@@ -1,8 +1,171 @@
 {
   "$schema": "./changelog.schema.json",
   "schemaVersion": 1,
-  "updatedAt": "2026-12-14",
+  "updatedAt": "2026-12-22",
   "entries": [
+    {
+      "version": "4.6.4",
+      "tag": "release",
+      "intro": "Menos consumo en segundo plano y sin el aviso de inactividad de YouTube Music.",
+      "sections": [
+        {
+          "title": "⚡ Rendimiento",
+          "items": [
+            "El fondo baja a 30 fps cuando la ventana no tiene el foco.",
+            "El fondo se pausa cuando la app está inactiva.",
+            "El fundido se pinta sin esperar al brillo y el zoom inactivo ya no se anima."
+          ]
+        },
+        {
+          "title": "🐛 Correcciones",
+          "items": [
+            "Se evita el aviso de inactividad de YouTube Music y, si un plugin lo cierra, la reproducción también se reanuda.",
+            "Corregida la detección de instancia y la cuenta atrás del diagnóstico para Linux."
+          ]
+        },
+        {
+          "title": "📜 Otros cambios",
+          "items": [
+            "Nuevo diagnóstico de GPU para Linux."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "4.6.3",
+      "tag": "release",
+      "sections": [
+        {
+          "title": "🐛 Correcciones",
+          "items": [
+            "Corregida la recuperación de la ventana y la visibilidad de los diálogos."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "4.6.2",
+      "tag": "release",
+      "sections": [
+        {
+          "title": "✨ Novedades",
+          "items": [
+            "El fondo del reproductor aparece al instante.",
+            "La apertura del reproductor tiene una transición más suave."
+          ]
+        },
+        {
+          "title": "⚡ Rendimiento",
+          "items": [
+            "La caché de páginas sube hasta 1 GB, caduca tras 30 días sin uso y se purga poco a poco cuando la app está en reposo."
+          ]
+        },
+        {
+          "title": "🐛 Correcciones",
+          "items": [
+            "El reproductor ya no se abre solo."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "4.6.1",
+      "tag": "release",
+      "sections": [
+        {
+          "title": "⚡ Rendimiento",
+          "items": [
+            "El fondo del reproductor aparece más rápido al arrancar y cambia sin saltos."
+          ]
+        },
+        {
+          "title": "🐛 Correcciones",
+          "items": [
+            "El fondo de Principal ya no se oscurece."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "4.6.0",
+      "tag": "release",
+      "sections": [
+        {
+          "title": "✨ Novedades",
+          "items": [
+            "La app arranca con la música en pausa.",
+            "Puedes actualizar desde la terminal en macOS y en Linux; en Linux, `--force` reinstala la misma versión."
+          ]
+        },
+        {
+          "title": "⚡ Rendimiento",
+          "items": [
+            "El motor de bloqueo de rastreadores solo se carga en el modo que lo usa.",
+            "Menos trabajo al filtrar anuncios y con la ventana oculta.",
+            "El fondo descansa en reposo y la carátula animada se pausa al ocultarla.",
+            "La precarga de páginas espera a que termines de navegar."
+          ]
+        },
+        {
+          "title": "🐛 Correcciones",
+          "items": [
+            "La ventana se muestra cuando la interfaz de YouTube Music ya está cargada, sin el fogonazo negro.",
+            "La pausa del arranque solo se quita cuando pides reproducir, no al enfocar la ventana ni al escribir en la búsqueda."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "4.5.1",
+      "tag": "release",
+      "sections": [
+        {
+          "title": "📜 Otros cambios",
+          "items": [
+            "Corrección interna en la publicación de los archivos de cada versión."
+          ]
+        }
+      ]
+    },
+    {
+      "version": "4.5.0",
+      "tag": "release",
+      "intro": "La app pasa a llamarse YouTube Music, con el logo original en macOS y Linux.",
+      "sections": [
+        {
+          "title": "✨ Novedades",
+          "items": [
+            "Fondo fluido también al navegar.",
+            "El reproductor muestra la carátula en vez del videoclip.",
+            "Caché de páginas con precarga y tamaño de caché configurable.",
+            "Script de instalación para Linux y publicación automática de versiones para macOS y Linux."
+          ]
+        },
+        {
+          "title": "⚡ Rendimiento",
+          "items": [
+            "El fondo se limita a 60 fps con música y a 30 en pausa.",
+            "Menos consumo con la ventana oculta o tapada: se pausan las animaciones y se libera la GPU.",
+            "Las letras se precargan y su caché guarda hasta 150 canciones.",
+            "Plugins e idiomas se cargan cuando hacen falta, y el paquete ya no incluye dependencias ni iconos sin uso.",
+            "Los fundidos entre canciones siguen el reloj de audio.",
+            "Discord reintenta la conexión cada vez con más calma y la última canción se guarda sin escribir en cada cambio."
+          ]
+        },
+        {
+          "title": "🐛 Correcciones",
+          "items": [
+            "Se evitan las pantallas en negro al cambiar de vista y la carátula se mantiene al día."
+          ]
+        },
+        {
+          "title": "📜 Otros cambios",
+          "items": [
+            "Nuevas protecciones de navegación, permisos y comunicación interna."
+          ]
+        }
+      ]
+    },
     {
       "version": "4.4.0",
       "tag": "release",

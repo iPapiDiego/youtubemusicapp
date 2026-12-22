@@ -19,6 +19,22 @@
     "name": "English"
   },
   "main": {
+    "about": {
+      "check": "Check for updates",
+      "checking": "Checking…",
+      "up-to-date": "You are up to date",
+      "update-to": "Update to {{version}}",
+      "downloading": "Downloading… {{percent}} %",
+      "restart": "Restart to install",
+      "installing": "Installing…",
+      "retry": "Retry",
+      "open-release": "Open download page",
+      "auto-update": "Automatic updates",
+      "error-network": "No connection. Try again.",
+      "error-checksum": "The download is corrupted.",
+      "error-install": "Could not install.",
+      "error-unknown": "Something went wrong."
+    },
     "console": {
       "did-finish-load": {
         "dev-tools": "Finished loading. DevTools opened"
@@ -85,6 +101,7 @@
     },
     "menu": {
       "about": "About",
+      "about-update-available": "About • Update available",
       "navigation": {
         "label": "Navigation",
         "submenu": {

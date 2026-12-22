@@ -69,7 +69,7 @@ curl -fsSL https://raw.githubusercontent.com/iPapiDiego/youtubemusicapp/main/scr
 curl -fsSL https://raw.githubusercontent.com/iPapiDiego/youtubemusicapp/main/scripts/install-linux.sh | bash -s -- --update
 ```
 
-La propia app avisa cuando hay una release nueva y abre su página, pero no se actualiza sola (macOS no está firmado; en Linux el aviso solo funciona en AppImage).
+También puedes actualizar desde la propia app: cuando hay una versión nueva, el menú muestra «Acerca de • Actualización disponible» y la ventana Acerca de tiene un botón para descargarla e instalarla. El interruptor «Actualización automática» (apagado por defecto) la descarga sola y la instala al cerrar la app; con `.deb` y `.rpm` nunca instala al cerrar porque pide contraseña. Si la instalación no se puede reemplazar (`tar.gz`, `/Applications` sin permiso de escritura o la app abierta desde el dmg), el botón abre la página de la release.
 
 ## Qué trae
 

@@ -3,8 +3,8 @@
 ## Dev
 
 ```bash
-git clone https://github.com/NanKillBro/glassy-music-nankill
-cd glassy-music-nankill
+git clone https://github.com/iPapiDiego/youtubemusicapp
+cd youtubemusicapp
 pnpm install --frozen-lockfile
 pnpm dev
 ```
