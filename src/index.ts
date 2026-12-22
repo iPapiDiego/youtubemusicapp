@@ -26,7 +26,6 @@ import {
 import electronDebug from 'electron-debug';
 import is from 'electron-is';
 import unhandled from 'electron-unhandled';
-import electronUpdater from 'electron-updater';
 import { deepEqual } from 'fast-equals';
 import { parse } from 'node-html-parser';
 import { availableLanguages, loadLanguageResource } from 'virtual:i18n';
@@ -43,7 +42,7 @@ import {
   getAllLoadedMainPlugins,
   loadAllMainPlugins,
 } from '@/loader/main';
-import { openAboutWindow, refreshMenu, setApplicationMenu } from '@/menu';
+import { refreshMenu, setApplicationMenu } from '@/menu';
 import musicPlayerCss from '@/music-player.css?inline';
 import { defaultAuthProxyConfig } from '@/plugins/auth-proxy-adapter/config';
 import { fileExists, injectCSS, injectCSSAsFile } from '@/plugins/utils/main';
@@ -84,6 +83,7 @@ import {
   isAllowedMainNavigation,
 } from '@/security/policy';
 import { setUpTray } from '@/tray';
+import { setupUpdaterLifecycle, updater } from '@/updater';
 import { LoggerPrefix } from '@/utils';
 import { isTesting } from '@/utils/testing';
 
@@ -97,7 +97,6 @@ unhandled({
 
 // Prevent window being garbage collected
 let mainWindow: Electron.BrowserWindow | null;
-electronUpdater.autoUpdater.autoDownload = false;
 
 // How long to wait for the main window's first paint before showing it anyway.
 const SPLASH_REVEAL_TIMEOUT = 20_000;
@@ -1156,75 +1155,22 @@ app.whenReady().then(async () => {
     openAtLogin: config.get('options.startAtLogin'),
   });
 
-  if (!is.dev() && config.get('options.autoUpdates')) {
-    electronUpdater.autoUpdater.on('error', (error: Error) => {
-      console.warn('[updater] Update check failed', error);
+  setupUpdaterLifecycle();
+
+  // Calienta las novedades para que About las tenga al abrirlo.
+  let changelogVersion: string | undefined;
+  updater.subscribe(({ status, version }) => {
+    if (status !== 'available' || version === changelogVersion) return;
+    changelogVersion = version;
+    refreshChangelog().catch((error: unknown) => {
+      console.warn('[changelog] Could not warm the changelog cache', error);
     });
-    const updateTimeout = setTimeout(() => {
-      electronUpdater.autoUpdater
-        .checkForUpdatesAndNotify()
-        .catch((error: unknown) => {
-          console.warn('[updater] Could not check for updates', error);
-        });
-      clearTimeout(updateTimeout);
+  });
+
+  if (!is.dev() && !isTesting()) {
+    setTimeout(() => {
+      updater.checkOnStartup().catch(() => {});
     }, 2000);
-    electronUpdater.autoUpdater.on('update-available', () => {
-      // Warm the changelog cache while the dialog is on screen so the
-      // "What's New" button opens the About window with the latest entries.
-      refreshChangelog().catch((error: unknown) => {
-        console.warn('[changelog] Could not warm the changelog cache', error);
-      });
-
-      const downloadLink =
-        'https://github.com/iPapiDiego/youtubemusicapp/releases/latest';
-      const dialogOptions: Electron.MessageBoxOptions = {
-        type: 'info',
-        buttons: [
-          t('main.dialog.update-available.buttons.ok'),
-          t('main.dialog.update-available.buttons.download'),
-          t('main.dialog.update-available.buttons.disable'),
-          t('main.dialog.update-available.buttons.whats-new'),
-        ],
-        title: t('main.dialog.update-available.title'),
-        message: t('main.dialog.update-available.message'),
-        detail: t('main.dialog.update-available.detail', { downloadLink }),
-        defaultId: 1,
-        cancelId: 0,
-      };
-
-      let dialogPromise: Promise<Electron.MessageBoxReturnValue>;
-      if (mainWindow) {
-        dialogPromise = dialog.showMessageBox(mainWindow, dialogOptions);
-      } else {
-        dialogPromise = dialog.showMessageBox(dialogOptions);
-      }
-
-      dialogPromise.then((dialogOutput) => {
-        switch (dialogOutput.response) {
-          // Download
-          case 1: {
-            shell.openExternal(downloadLink);
-            break;
-          }
-
-          // Disable updates
-          case 2: {
-            config.set('options.autoUpdates', false);
-            break;
-          }
-
-          // What's New
-          case 3: {
-            openAboutWindow(mainWindow ?? undefined);
-            break;
-          }
-
-          case 0: {
-            break;
-          }
-        }
-      });
-    });
   }
 
   if (config.get('options.hideMenu') && !config.get('options.hideMenuWarned')) {

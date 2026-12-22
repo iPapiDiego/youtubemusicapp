@@ -44,6 +44,7 @@ export interface DefaultConfig {
     tray: boolean;
     appVisible: boolean;
     autoUpdates: boolean;
+    autoInstallUpdates: boolean;
     alwaysOnTop: boolean;
     hideMenu: boolean;
     hideMenuWarned: boolean;
@@ -94,6 +95,7 @@ export const defaultConfig: DefaultConfig = {
     tray: false,
     appVisible: true,
     autoUpdates: true,
+    autoInstallUpdates: false,
     alwaysOnTop: false,
     hideMenu: false,
     hideMenuWarned: false,

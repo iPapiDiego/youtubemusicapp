@@ -8,6 +8,10 @@ import { isAllowedMainNavigation } from '@/security/policy';
 
 export const restart = () => restartInternal();
 
+let restartRequested = false;
+/** El actualizador no instala al cerrar si el cierre es un reinicio. */
+export const isRestartRequested = () => restartRequested;
+
 export const setupAppControls = () => {
   ipcMain.on('peard:restart', restart);
   ipcMain.handle('peard:get-downloads-folder', () => app.getPath('downloads'));
@@ -22,6 +26,7 @@ export const setupAppControls = () => {
 };
 
 function restartInternal() {
+  restartRequested = true;
   app.relaunch({ execPath: process.env.PORTABLE_EXECUTABLE_FILE });
   // ExecPath will be undefined if not running portable app, resulting in default behavior
   app.quit();
