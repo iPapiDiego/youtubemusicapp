@@ -4,6 +4,19 @@
   "updatedAt": "2026-12-22",
   "entries": [
     {
+      "version": "4.7.1",
+      "tag": "release",
+      "intro": "Arreglado el bloqueo de los botones que causaba un aviso promocional de YouTube.",
+      "sections": [
+        {
+          "title": "🐛 Correcciones",
+          "items": [
+            "Arreglado el bloqueo de los botones causado por un aviso promocional de YouTube que quedaba invisible. Ahora se cierra solo y, si no se cerrara, se ve completo."
+          ]
+        }
+      ]
+    },
+    {
       "version": "4.7.0",
       "tag": "release",
       "intro": "Ahora puedes actualizar la app desde Acerca de, sin avisos emergentes.",
