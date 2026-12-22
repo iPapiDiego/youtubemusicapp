@@ -1,7 +1,7 @@
 import prompt from 'custom-electron-prompt';
 import {
   app,
-  BrowserWindow,
+  type BrowserWindow,
   clipboard,
   dialog,
   Menu,
@@ -13,12 +13,8 @@ import { satisfies } from 'semver';
 import { availableLanguages, languageLabels } from 'virtual:i18n';
 import { allPlugins } from 'virtual:plugins';
 
-import {
-  getChangelog,
-  refreshChangelog,
-  serializeForScript,
-  type ChangelogPayload,
-} from '@/changelog';
+import { openAboutWindow } from '@/about-window';
+import { isUpdatePending } from '@/about-window/ipc';
 import {
   getFullscreenLyricsWindowConfig,
   setFullscreenLyricsWindowConfig,
@@ -27,7 +23,6 @@ import {
 import { FULLSCREEN_APPLY_MODE_EVENT } from '@/fullscreen-lyrics-window/channels';
 import { APPLICATION_NAME, setLanguage, t } from '@/i18n';
 
-import aboutHtmlRaw from './about.html?raw';
 import * as config from './config';
 import {
   DISK_CACHE_SIZE_OPTIONS,
@@ -39,6 +34,7 @@ import { isGlassyMergeTheme } from './plugins/better-lyrics/theme';
 import { restart } from './providers/app-controls';
 import { startingPages } from './providers/extracted-data';
 import promptOptions from './providers/prompt-options';
+import { updater } from './updater';
 
 import packageJson from '../package.json';
 
@@ -116,129 +112,6 @@ export const refreshMenu = async (win: BrowserWindow) => {
     win.webContents.send('refresh-in-app-menu');
   }
 };
-
-// ... existing imports
-
-// Biến lưu giữ cửa sổ About để kiểm tra xem nó đã mở chưa
-let aboutWindow: BrowserWindow | null = null;
-
-// Hàm mở cửa sổ About Custom
-export const openAboutWindow = (parentWin?: BrowserWindow) => {
-  if (aboutWindow && !aboutWindow.isDestroyed()) {
-    aboutWindow.focus();
-    return;
-  }
-
-  aboutWindow = new BrowserWindow({
-    parent: parentWin,
-    // modal removed — prevents parent window flash on close
-    width: 600,
-    height: 700,
-    resizable: false,
-    title: 'About YouTube Music',
-    minimizable: false,
-    maximizable: false,
-    autoHideMenuBar: true,
-    frame: false,
-    transparent: true,
-    show: false,
-    backgroundColor: '#00000000',
-    webPreferences: {
-      nodeIntegration: false,
-      contextIsolation: true,
-    },
-  });
-
-  aboutWindow.once('ready-to-show', () => {
-    aboutWindow?.show();
-  });
-
-  // Nội dung HTML/CSS nạp từ file riêng
-  const initialChangelog = getChangelog();
-  const htmlContent = aboutHtmlRaw
-    .replace('${packageJson.version}', () => packageJson.version)
-    .replace(
-      '/*__CHANGELOG_DATA__*/null',
-      () => serializeForScript(initialChangelog),
-    );
-
-  // Load chuỗi HTML dưới dạng Data URI
-  aboutWindow.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(htmlContent)}`);
-
-  const applyChangelog = (payload: ChangelogPayload) => {
-    if (!aboutWindow || aboutWindow.isDestroyed()) return;
-
-    aboutWindow.webContents
-      .executeJavaScript(
-        `window.__glassySetChangelog(${serializeForScript(payload)})`,
-      )
-      .catch((error: unknown) => {
-        console.warn('[changelog] Could not update the About window', error);
-      });
-  };
-
-  // The renderer defines __glassySetChangelog at the end of the page, so if
-  // the request wins the race against the data: URL finishing load, queue it.
-  let pendingChangelog: ChangelogPayload | null = null;
-  aboutWindow.webContents.once('did-finish-load', () => {
-    if (!pendingChangelog) return;
-    applyChangelog(pendingChangelog);
-    pendingChangelog = null;
-  });
-
-  // Mở ngay bằng dữ liệu đã lưu, rồi cập nhật ngầm từ GitHub.
-  // Force: mở About là hành động chủ động, luôn muốn dữ liệu mới nhất
-  // (ETag vẫn trả 304 khi không đổi nên chi phí rất nhỏ).
-  refreshChangelog(true)
-    .then((latest) => {
-      if (!latest || !aboutWindow || aboutWindow.isDestroyed()) return;
-      if (JSON.stringify(latest) === JSON.stringify(initialChangelog)) return;
-
-      if (aboutWindow.webContents.isLoading()) {
-        pendingChangelog = latest;
-      } else {
-        applyChangelog(latest);
-      }
-    })
-    .catch((error: unknown) => {
-      console.warn('[changelog] Could not refresh the About window', error);
-    });
-
-  // Handle close animation at the Electron level (compositor, not renderer)
-  aboutWindow.webContents.on('page-title-updated', (event, title) => {
-    event.preventDefault();
-    if (title !== '__GLASSY_CLOSE__') return;
-    if (!aboutWindow || aboutWindow.isDestroyed()) return;
-
-    // Delay opacity fade by 120ms so CSS scale/blur is visible first
-    setTimeout(() => {
-      if (!aboutWindow || aboutWindow.isDestroyed()) return;
-      let opacity = 1;
-      const steps = 18;
-      const interval = 280 / steps; // faster fade since we delayed
-      const fadeTimer = setInterval(() => {
-        opacity -= 1 / steps;
-        if (opacity <= 0) {
-          clearInterval(fadeTimer);
-          if (aboutWindow && !aboutWindow.isDestroyed()) {
-            aboutWindow.destroy();
-            aboutWindow = null;
-          }
-        } else if (aboutWindow && !aboutWindow.isDestroyed()) {
-          aboutWindow.setOpacity(Math.max(0, opacity));
-        } else {
-          clearInterval(fadeTimer);
-        }
-      }, interval);
-    }, 120);
-  });
-
-  aboutWindow.on('closed', () => {
-    aboutWindow = null;
-  });
-};
-
-
 
 export const mainMenuTemplate = async (
   win: BrowserWindow,
@@ -1080,24 +953,53 @@ export const mainMenuTemplate = async (
       ],
     },
     {
-      label: t('main.menu.about'),
+      label: aboutLabel(),
       submenu: [
         {
-          label: t('main.menu.about'), // Hoặc hardcode chữ "About"
+          label: aboutLabel(),
           click: () => openAboutWindow(win), // Gọi hàm mở cửa sổ custom
         },
       ],
     },
   ];
 };
+
+const aboutLabel = () =>
+  isUpdatePending(updater.getState().status)
+    ? t('main.menu.about-update-available')
+    : t('main.menu.about');
+
+let menuWindow: BrowserWindow | null = null;
+let isWatchingUpdates = false;
+
+// El menú solo se rehace cuando aparece o desaparece la versión pendiente,
+// no con cada paso del progreso.
+const watchUpdates = (win: BrowserWindow) => {
+  menuWindow = win;
+  if (isWatchingUpdates) return;
+  isWatchingUpdates = true;
+
+  let pending = isUpdatePending(updater.getState().status);
+  updater.subscribe(({ status }) => {
+    if (isUpdatePending(status) === pending) return;
+    pending = !pending;
+    if (!menuWindow || menuWindow.isDestroyed()) return;
+    refreshMenu(menuWindow).catch((error: unknown) => {
+      console.warn('[updater] Could not refresh the menu', error);
+    });
+  });
+};
+
 export const setApplicationMenu = async (win: Electron.BrowserWindow) => {
+  watchUpdates(win);
   const menuTemplate: MenuTemplate = [...(await mainMenuTemplate(win))];
   if (process.platform === 'darwin') {
     const { name } = app;
     menuTemplate.unshift({
       label: name,
       submenu: [
-        { role: 'about' },
+        // Con role: 'about' Electron ignora click: se repite su etiqueta.
+        { label: `About ${name}`, click: () => openAboutWindow(win) },
         { type: 'separator' },
         { role: 'hide' },
         { role: 'hideOthers' },

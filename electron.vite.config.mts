@@ -76,6 +76,7 @@ export default defineConfig(({ mode }) => {
     __dirname,
     './src/fullscreen-lyrics-window/preload.cjs',
   );
+  const aboutPreloadSrc = resolve(__dirname, './src/about-window/preload.cjs');
   const preloadConfig: PreloadViteConfig = {
     plugins: [
       pluginLoader('preload'),
@@ -93,6 +94,19 @@ export default defineConfig(({ mode }) => {
             type: 'asset',
             fileName: 'fullscreen-preload.cjs',
             source: readFileSync(fullscreenPreloadSrc, 'utf8'),
+          });
+        },
+      },
+      {
+        name: 'emit-about-preload',
+        buildStart() {
+          this.addWatchFile(aboutPreloadSrc);
+        },
+        generateBundle() {
+          this.emitFile({
+            type: 'asset',
+            fileName: 'about-preload.cjs',
+            source: readFileSync(aboutPreloadSrc, 'utf8'),
           });
         },
       },

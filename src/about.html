@@ -1,7 +1,9 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="__ABOUT_LANG__">
 <head>
     <meta charset="UTF-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:; base-uri 'none'; form-action 'none'">
+    <title>About YouTube Music</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400..800&display=swap" rel="stylesheet">
     <style>
@@ -187,8 +189,113 @@
             box-shadow: 0 0 10px #00f2fe;
         }
 
+        /* --- Update row: alto y ancho fijos para que no salte entre estados --- */
+        .update-row {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 14px;
+            height: 34px;
+            margin-top: 10px;
+            -webkit-app-region: no-drag;
+        }
+
+        .update-row button {
+            font-family: inherit;
+            font-weight: 600;
+            color: #fff;
+            cursor: pointer;
+            -webkit-app-region: no-drag;
+        }
+
+        .update-row button:focus-visible {
+            outline: 2px solid #00f2fe;
+            outline-offset: 2px;
+        }
+
+        .update-btn {
+            --progress: 0%;
+            width: 240px;
+            height: 34px;
+            flex-shrink: 0;
+            padding: 0 14px;
+            font-size: 14px;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            background: linear-gradient(to right, rgba(0, 242, 254, 0.35) var(--progress), rgba(255, 255, 255, 0.1) var(--progress));
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 50px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            transition: border-color 0.3s;
+        }
+
+        .update-btn:hover { border-color: #00f2fe; }
+
+        .update-btn[aria-disabled="true"] {
+            cursor: default;
+            color: rgba(255, 255, 255, 0.7);
+            border-color: rgba(255, 255, 255, 0.2);
+        }
+
+        .auto-switch {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 4px;
+            font-size: 14px;
+            white-space: nowrap;
+            background: none;
+            border: 0;
+            border-radius: 50px;
+        }
+
+        .auto-switch[hidden] { display: none; }
+
+        .auto-switch .track {
+            position: relative;
+            width: 30px;
+            height: 16px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 50px;
+            transition: background 0.3s;
+        }
+
+        .auto-switch .track::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 2px;
+            width: 12px;
+            height: 12px;
+            background: #fff;
+            border-radius: 50%;
+            transition: transform 0.3s;
+        }
+
+        .auto-switch[aria-checked="true"] .track { background: #00b8d4; }
+        .auto-switch[aria-checked="true"] .track::after { transform: translateX(14px); }
+
+        .update-error {
+            height: 18px;
+            margin-top: 2px;
+            font-size: 13px;
+            line-height: 18px;
+            color: #ff9a9e;
+        }
+
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+        }
+
         .dev-by {
-            margin-top: 6px;
+            margin-top: 2px;
             font-size: 15px;
             color: rgba(255, 255, 255, 0.6);
         }
@@ -431,7 +538,7 @@
     <div class="window-wrapper">
 
     <!-- Close Button -->
-    <div class="close-btn" id="closeBtn" title="Đóng">
+    <div class="close-btn" id="closeBtn" title="Close">
         <svg viewBox="0 0 24 24">
             <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
         </svg>
@@ -441,7 +548,16 @@
         <div class="header">
             <h1>YouTube Music</h1>
             <div class="version-badge">v${packageJson.version}</div>
-            <div class="dev-by">Developed by <strong><a href="https://github.com/NanKillBro" target="_blank">NanKill</a></strong></div>
+            <div class="update-row">
+                <button type="button" class="update-btn" id="updateBtn"></button>
+                <button type="button" class="auto-switch" id="autoSwitch" role="switch" aria-checked="false">
+                    <span class="track" aria-hidden="true"></span>
+                    <span id="autoLabel"></span>
+                </button>
+            </div>
+            <div class="update-error" id="updateError"></div>
+            <div class="sr-only" id="updateStatus" aria-live="polite"></div>
+            <div class="dev-by">Developed by <strong><a href="https://github.com/iPapiDiego" target="_blank">iPapiDiego</a></strong></div>
         </div>
 
         <div class="changelog-label">What's New</div>
@@ -449,8 +565,8 @@
         <div class="scroll-area" id="changelogList"></div>
 
         <div class="credits">
-            Based on <strong><a href="https://github.com/pear-devs/pear-desktop" target="_blank">pear-desktop</a></strong> by <a href="#" style="pointer-events: none;">th-ch</a>.<br>
-            Source code available at <a href="https://github.com/NanKillBro/glassy-music-nankill" target="_blank">NanKillBro/glassy-music-nankill</a>
+            Based on <strong><a href="https://github.com/NanKillBro/glassy-music-nankill" target="_blank">glassy-music-nankill</a></strong> by <a href="https://github.com/NanKillBro" target="_blank">NanKill</a> and <strong><a href="https://github.com/pear-devs/pear-desktop" target="_blank">pear-desktop</a></strong> by <a href="https://github.com/th-ch" target="_blank">th-ch</a>.<br>
+            Source code available at <a href="https://github.com/iPapiDiego/youtubemusicapp" target="_blank">iPapiDiego/youtubemusicapp</a>
         </div>
     </div>
     </div> <!-- /window-wrapper -->
@@ -589,6 +705,58 @@
             if (window.__GLASSY_CHANGELOG__) {
                 window.__glassySetChangelog(window.__GLASSY_CHANGELOG__);
             }
+        })();
+    </script>
+    <script>
+        /*__ABOUT_VIEW__*/
+        (() => {
+            const data = /*__ABOUT_UPDATE__*/null;
+            const api = window.glassyUpdater;
+            if (!data || !api) return;
+
+            const button = document.getElementById('updateBtn');
+            const toggle = document.getElementById('autoSwitch');
+            const error = document.getElementById('updateError');
+            const live = document.getElementById('updateStatus');
+            document.getElementById('autoLabel').textContent = data.texts['auto-update'];
+
+            let action = null;
+            let announced = '';
+
+            const render = (state) => {
+                const view = aboutView(state);
+                const text = data.texts[view.labelKey]
+                    .replace('{{version}}', () => state.version || '')
+                    .replace('{{percent}}', () => String(view.progress || 0));
+
+                action = view.action;
+                button.textContent = text;
+                button.title = text;
+                button.setAttribute('aria-disabled', String(!action));
+                button.style.setProperty('--progress', `${view.progress || 0}%`);
+                toggle.hidden = !view.showToggle;
+                toggle.setAttribute('aria-checked', String(state.autoInstall));
+                const message = view.errorKey ? data.texts[view.errorKey] : '';
+                error.textContent = message;
+
+                // El lector de pantalla oye los cambios de estado, no cada %.
+                const key = `${state.status} ${view.errorKey}`;
+                if (key !== announced) {
+                    announced = key;
+                    live.textContent = message || text;
+                }
+            };
+
+            button.addEventListener('click', () => {
+                if (action) api[action]();
+            });
+            toggle.addEventListener('click', () => {
+                api.setAutoInstall(toggle.getAttribute('aria-checked') !== 'true');
+            });
+
+            render(data.state);
+            api.onState(render);
+            api.getState().then(render);
         })();
     </script>
     <script>
