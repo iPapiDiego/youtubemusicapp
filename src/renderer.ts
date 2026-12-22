@@ -27,6 +27,7 @@ import {
   installStartPaused,
   notifyStartPausedUserIntent,
 } from './providers/start-paused';
+import { setupStillThere } from './providers/still-there';
 import { setupVideoSurfaceKeeper } from './providers/video-surface-keeper-front';
 
 import type { MusicPlayer } from '@/types/music-player';
@@ -809,8 +810,12 @@ const main = async () => {
   // Wait for complete load of the api
   await listenForApiLoad();
 
-  // Blocks the "Are You Still There?" popup by setting the last active time to Date.now every 15min
-  setInterval(() => (window._lact = Date.now()), 900_000);
+  // Blocks the "Are You Still There?" popup: refresh the activity timestamp
+  // while music plays and dismiss the warning if it still opens.
+  setupStillThere({
+    getPlayerState: () => api?.getPlayerState(),
+    playVideo: () => api?.playVideo(),
+  });
 
   // Setup back to front logger
   if (window.electronIs.dev()) {
