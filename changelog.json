@@ -4,6 +4,28 @@
   "updatedAt": "2026-12-22",
   "entries": [
     {
+      "version": "4.7.0",
+      "tag": "release",
+      "intro": "Ahora puedes actualizar la app desde Acerca de, sin avisos emergentes.",
+      "sections": [
+        {
+          "title": "✨ Novedades",
+          "items": [
+            "Actualiza desde Acerca de: un botón para buscar y actualizar, con el progreso de la descarga y la opción de reiniciar para instalar.",
+            "Nuevo interruptor «Actualización automática», apagado por defecto. En deb y rpm no instala al cerrar la app porque pide contraseña.",
+            "Cuando hay una versión nueva, el menú muestra un aviso en lugar de abrir un diálogo.",
+            "Las novedades y los enlaces de Acerca de son ahora los de este repositorio."
+          ]
+        },
+        {
+          "title": "🐛 Correcciones",
+          "items": [
+            "Si algo falla durante la actualización, se conserva la app anterior."
+          ]
+        }
+      ]
+    },
+    {
       "version": "4.6.4",
       "tag": "release",
       "intro": "Menos consumo en segundo plano y sin el aviso de inactividad de YouTube Music.",
