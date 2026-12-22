@@ -12,6 +12,7 @@ import electronUpdater, {
 } from 'electron-updater';
 import semver from 'semver';
 
+import { installKeepingAppImage } from './appimage-guard';
 import { describeError } from './controller';
 import { detectKind } from './kind';
 import { downloadVerified } from './mac-download';
@@ -240,24 +241,13 @@ export const createBackend = (): UpdateBackend => {
     }
   };
 
-  const installLinux = (relaunch: boolean): Promise<void> => {
-    const current = updater() as BaseUpdater;
-    // quitAndInstall no devuelve nada: el fallo (por ejemplo, cancelar la
-    // contraseña) llega como 'error' de forma síncrona y la app no se cierra.
+  // quitAndInstall no devuelve nada: el fallo (por ejemplo, cancelar la
+  // contraseña) llega como 'error' de forma síncrona y la app no se cierra.
+  const quitAndInstall = (current: BaseUpdater, relaunch: boolean) => {
     let failed = false;
     const onError = () => {
       failed = true;
     };
-    const override = 'ELECTRON_BUILDER_LINUX_PACKAGE_MANAGER';
-    const previous = process.env[override];
-    // Con dpkg, un fallo lanza `apt-get install -f`, que puede "tener éxito"
-    // sin instalar nada. apt hace una sola operación y una sola pregunta.
-    if (kind === 'deb' && existsSync('/usr/bin/apt')) {
-      process.env[override] = 'apt';
-    }
-    // La AppImage nueva arranca antes de que esta termine de salir.
-    const releaseLock = kind === 'appimage' && relaunch;
-    if (releaseLock) app.releaseSingleInstanceLock();
     current.on('error', onError);
     try {
       current.quitAndInstall(true, relaunch);
@@ -265,15 +255,59 @@ export const createBackend = (): UpdateBackend => {
       failed = true;
     } finally {
       current.off('error', onError);
+    }
+    return failed;
+  };
+
+  const installAppImage = (current: BaseUpdater, relaunch: boolean) => {
+    const appImage = process.env.APPIMAGE;
+    if (!appImage) throw new UpdateError('install');
+    // La AppImage nueva arranca antes de que esta termine de salir.
+    if (relaunch) app.releaseSingleInstanceLock();
+    try {
+      // Sin reabrir no hace falta nada más: con APPIMAGE_EXIT_AFTER_INSTALL el
+      // AppRun de electron-builder sale sin lanzar la app.
+      installKeepingAppImage(appImage, () => {
+        let destination = appImage;
+        const onRename = (path: string) => {
+          destination = path;
+        };
+        current.once('appimage-filename-updated', onRename);
+        const failed = quitAndInstall(current, relaunch);
+        current.off('appimage-filename-updated', onRename);
+        return { failed, destination };
+      });
+    } catch (error) {
+      if (relaunch) app.requestSingleInstanceLock();
+      throw error;
+    }
+  };
+
+  const installPackage = (current: BaseUpdater, relaunch: boolean) => {
+    const override = 'ELECTRON_BUILDER_LINUX_PACKAGE_MANAGER';
+    const previous = process.env[override];
+    // Con dpkg, un fallo lanza `apt-get install -f`, que puede "tener éxito"
+    // sin instalar nada. apt hace una sola operación y una sola pregunta.
+    if (kind === 'deb' && existsSync('/usr/bin/apt')) {
+      process.env[override] = 'apt';
+    }
+    try {
+      if (quitAndInstall(current, relaunch)) {
+        throw new UpdateError('install');
+      }
+    } finally {
       if (previous === undefined) delete process.env[override];
       else process.env[override] = previous;
     }
-    if (failed) {
-      if (releaseLock) app.requestSingleInstanceLock();
-      return Promise.reject(new UpdateError('install'));
-    }
-    return Promise.resolve();
   };
+
+  const installLinux = (relaunch: boolean) =>
+    new Promise<void>((resolve) => {
+      const current = updater() as BaseUpdater;
+      if (kind === 'appimage') installAppImage(current, relaunch);
+      else installPackage(current, relaunch);
+      resolve();
+    });
 
   return {
     kind,
