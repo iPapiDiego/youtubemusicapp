@@ -21,7 +21,7 @@ export interface PresenceDeps {
   songs: {
     register(callback: SongInfoCallback): void;
     unregister(callback: SongInfoCallback): void;
-    current(): SongInfo | null;
+    current: () => SongInfo | null;
   };
   app: {
     on(event: 'before-quit', listener: () => void): void;
@@ -29,7 +29,7 @@ export interface PresenceDeps {
   };
   ipc: {
     on(channel: string, listener: () => void): void;
-    send(channel: string): void;
+    send: (channel: string) => void;
   };
 }
 
