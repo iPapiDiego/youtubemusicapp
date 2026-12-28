@@ -52,6 +52,9 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      - name: Unit tests
+        run: pnpm exec playwright test src tests/player-page-intent.test.ts
+
       - name: Build
         run: pnpm build
 
