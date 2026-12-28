@@ -86,6 +86,7 @@ import {
 import { setUpTray } from '@/tray';
 import { setupUpdaterLifecycle, updater } from '@/updater';
 import { LoggerPrefix } from '@/utils';
+import { redactProxyUrl } from '@/utils/redact-proxy';
 import { isTesting } from '@/utils/testing';
 
 import type { PluginConfig } from '@/types/plugins';
@@ -217,7 +218,7 @@ if (config.get('options.proxy')) {
     // Use global proxy settings
     proxyToUse = config.get('options.proxy');
   }
-  console.log(LoggerPrefix, `Using proxy: ${proxyToUse}`);
+  console.log(LoggerPrefix, `Using proxy: ${redactProxyUrl(proxyToUse)}`);
   app.commandLine.appendSwitch('proxy-server', proxyToUse);
 }
 
