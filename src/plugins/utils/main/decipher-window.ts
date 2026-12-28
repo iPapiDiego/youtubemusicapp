@@ -25,7 +25,8 @@ const IDLE_CLOSE_MS = 5 * 60_000;
 type Isolated = {
   win: BrowserWindow;
   ready: Promise<void>;
-  discard: () => void;
+  /** `kill` mata el proceso: solo si el script falló o pasó el tope. */
+  discard: (kill?: boolean) => void;
 };
 
 let parent: BrowserWindow | undefined;
@@ -75,20 +76,23 @@ const createIsolated = (): Isolated => {
   contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
 
   let discarded = false;
-  const discard = () => {
+  const discard = (kill = false) => {
     if (discarded) return;
     discarded = true;
     if (current === entry) current = undefined;
-    owner.removeListener('closed', discard);
+    owner.removeListener('closed', release);
     if (win.isDestroyed()) return;
-    // Un bucle infinito no atiende al cierre: hay que matar su proceso.
-    if (!contents.isDestroyed()) contents.forcefullyCrashRenderer();
+    // Un bucle infinito no atiende al cierre: hay que matar su proceso. Uno
+    // sano se cierra sin forzar el fallo, que dejaría informes del sistema.
+    if (kill && !contents.isDestroyed()) contents.forcefullyCrashRenderer();
     win.destroy();
   };
+  // Los eventos pasan argumentos: no deben llegar como `kill`.
+  const release = () => discard();
   // En Linux una ventana oculta viva impediría `window-all-closed`.
-  owner.once('closed', discard);
-  win.once('closed', discard);
-  contents.once('render-process-gone', discard);
+  owner.once('closed', release);
+  win.once('closed', release);
+  contents.once('render-process-gone', release);
 
   const ready = isolated
     .setProxy({
@@ -123,7 +127,7 @@ const evaluate = (
     try {
       return await evaluator.evaluate(data, env);
     } catch (error) {
-      current?.discard();
+      current?.discard(true);
       throw error;
     }
   });
