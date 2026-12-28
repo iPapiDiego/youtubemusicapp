@@ -233,6 +233,21 @@ register_url_scheme() {
       "${desktop_file}" >"${staged}"
     mv -f "${staged}" "${desktop_file}"
     STAGED_FILE=""
+  else
+    # Ya hay línea MimeType: se le añade el esquema sin perder lo que tuviera.
+    STAGED_FILE="${staged}"
+    awk -v mime="${mime}" '
+      /^MimeType=/ {
+        list = substr($0, 10)
+        if (index(";" list ";", ";" mime ";") == 0) {
+          if (list != "" && list !~ /;$/) list = list ";"
+          $0 = "MimeType=" list mime ";"
+        }
+      }
+      { print }
+    ' "${desktop_file}" >"${staged}"
+    mv -f "${staged}" "${desktop_file}"
+    STAGED_FILE=""
   fi
 
   if command -v update-desktop-database >/dev/null 2>&1; then
