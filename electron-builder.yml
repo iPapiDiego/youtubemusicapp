@@ -27,6 +27,10 @@ files:
   - '!assets/**/.DS_Store'
 asarUnpack:
   - assets
+protocols:
+  - name: YouTube Music
+    schemes:
+      - youtubemusic
 mac:
   identity: null
   artifactName: "YouTube-Music-${arch}.${ext}"

@@ -56,10 +56,10 @@ import {
   trackPictureInPictureWindow,
 } from '@/providers/main-window-visibility';
 import {
-  APP_PROTOCOL,
-  handleProtocol,
+  receiveProtocolLink,
   setupProtocolHandler,
 } from '@/providers/protocol-handler';
+import { findProtocolLink } from '@/providers/protocol-link';
 import {
   createRevealGate,
   INTERFACE_MOUNTED_PROBE,
@@ -107,6 +107,36 @@ const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
   app.exit();
 }
+
+// Enlaces youtubemusic://. Se registran ya: en macOS 'open-url' puede llegar
+// antes de 'ready', y en Linux el enlace llega en argv.
+app.on('open-url', (event, uri) => {
+  event.preventDefault();
+  receiveProtocolLink(uri);
+});
+
+const startupLink = findProtocolLink(process.argv);
+if (startupLink) {
+  receiveProtocolLink(startupLink);
+}
+
+app.on('second-instance', (_, commandLine) => {
+  const link = findProtocolLink(commandLine);
+  if (link) {
+    receiveProtocolLink(link);
+    return;
+  }
+
+  if (!mainWindow) {
+    return;
+  }
+
+  if (!mainWindow.isVisible()) {
+    showMainWindow(mainWindow);
+  }
+
+  mainWindow.focus();
+});
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -1110,42 +1140,12 @@ app.whenReady().then(async () => {
   });
 
   mainWindow = await createMainWindow();
+  // Antes de cualquier otro await, para no perder 'peard:player-api-loaded'.
+  setupProtocolHandler(mainWindow);
   await setApplicationMenu(mainWindow);
   await refreshMenu(mainWindow);
   setUpTray(app, mainWindow);
   setupFullscreenLyricsWindow(mainWindow);
-
-  setupProtocolHandler(mainWindow);
-
-  app.on('second-instance', (_, commandLine) => {
-    const uri = `${APP_PROTOCOL}://`;
-    const protocolArgv = commandLine.find((arg) => arg.startsWith(uri));
-    if (protocolArgv) {
-      const lastIndex = protocolArgv.endsWith('/') ? -1 : undefined;
-      const command = protocolArgv.slice(uri.length, lastIndex);
-      if (is.dev()) {
-        console.debug(
-          LoggerPrefix,
-          t('main.console.second-instance.receive-command', { command }),
-        );
-      }
-
-      const splited = decodeURIComponent(command).split(' ');
-
-      handleProtocol(splited.shift()!, ...splited);
-      return;
-    }
-
-    if (!mainWindow) {
-      return;
-    }
-
-    if (!mainWindow.isVisible()) {
-      showMainWindow(mainWindow);
-    }
-
-    mainWindow.focus();
-  });
 
   // Autostart at login
   app.setLoginItemSettings({
