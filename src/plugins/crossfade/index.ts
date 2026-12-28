@@ -27,12 +27,15 @@ import type { PoTokenMinter } from './po-token';
 import type { RendererContext } from '@/types/contexts';
 import type { MusicPlayer } from '@/types/music-player';
 
-const setType2Transition = (active: boolean) => {
+const setType2Transition = (
+  active: boolean,
+  played?: { trackId: string | null; position: number },
+) => {
   const root = document.documentElement;
   const wasActive = root.hasAttribute('data-crossfade-type2-transition');
   root.toggleAttribute('data-crossfade-type2-transition', active);
-  if (wasActive && !active) {
-    document.dispatchEvent(new Event('crossfade:type2-transition-end'));
+  if (wasActive && !active && played) {
+    document.dispatchEvent(new CustomEvent('crossfade:type2-played', { detail: played }));
   }
 };
 
@@ -825,8 +828,9 @@ export default createPlugin<
         handoffAudioFader = null;
         handoffVideoFader?.cancelFade();
         handoffVideoFader = null;
+        const played = { trackId: engine.expectedNextId, position: engine.incomingPosition() };
         if (engine.active) engine.abort();
-        setType2Transition(false);
+        setType2Transition(false, played);
         if (syncedAudio) {
           syncedAudio.unload();
           syncedAudio = null;
@@ -1132,7 +1136,10 @@ export default createPlugin<
               },
               onHandoverDone: () => {
                 log.info('[Type2] Hand-over completed.');
-                setType2Transition(false);
+                setType2Transition(false, {
+                  trackId: engine.expectedNextId,
+                  position: engine.incomingPosition(),
+                });
                 if (fadeInPollTimer) {
                   clearInterval(fadeInPollTimer);
                   fadeInPollTimer = null;
@@ -2062,6 +2069,9 @@ export default createPlugin<
       const onUserSeekIntent = (event: PointerEvent) => {
         const target = event.target as Element | null;
         if (target?.closest?.('ytmusic-player-bar')) {
+          if (target.closest('#progress-bar')) {
+            document.dispatchEvent(new Event('crossfade:type2-user-seek'));
+          }
           engine.cancelReloadRecovery();
           if (engine.active) flushTransition('user seek (player bar)');
         }
@@ -2071,6 +2081,7 @@ export default createPlugin<
         if (['ArrowLeft', 'ArrowRight', 'Home', 'End', 'j', 'l'].includes(event.key)) {
           const target = event.target as Element | null;
           if (target?.closest?.('input, textarea, [contenteditable="true"]')) return;
+          document.dispatchEvent(new Event('crossfade:type2-user-seek'));
           engine.cancelReloadRecovery();
           if (engine.active) flushTransition('user seek (keyboard)');
         }

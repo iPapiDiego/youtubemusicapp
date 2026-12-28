@@ -3,7 +3,7 @@ import is from 'electron-is';
 import { t } from '@/i18n';
 import { createPlugin } from '@/utils';
 
-import { applySegmentSkips } from './crossfade-policy';
+import { applySegmentSkips, TransitionSegments } from './crossfade-policy';
 import { sortSegments } from './segments';
 
 import type { Segment, SkipSegment } from './types';
@@ -26,6 +26,7 @@ export type SponsorBlockPluginConfig = {
 let currentSegments: Segment[] = [];
 const segmentsByVideoId = new Map<string, Segment[]>();
 let playerApi: MusicPlayer | null = null;
+const transitionSegments = new TransitionSegments();
 
 const applySegments = (target: HTMLVideoElement) => {
   const root = document.documentElement;
@@ -37,7 +38,7 @@ const applySegments = (target: HTMLVideoElement) => {
     if (window.electronIs.dev()) {
       console.log('SponsorBlock: skipping segment', segment);
     }
-  });
+  }, transitionSegments, playingId ?? null, !type2 || segmentsByVideoId.has(playingId ?? ''));
 };
 
 export default createPlugin({
@@ -112,10 +113,13 @@ export default createPlugin({
         currentSegments = [];
       }
     },
-    onTransitionEnd: () => {
-      const video = document.querySelector<HTMLVideoElement>('video');
-      if (video) applySegments(video);
+    onCrossfadePlayed: (event: Event) => {
+      const { trackId, position } = (event as CustomEvent<{ trackId: string | null; position: number }>).detail;
+      if (trackId && Number.isFinite(position)) {
+        transitionSegments.observe(trackId, position, true);
+      }
     },
+    onUserSeek: () => transitionSegments.noteUserSeek(),
     start({ ipc }) {
       ipc.on('sponsorblock-skip', ({ videoId, segments }: { videoId: string; segments: Segment[] }) => {
         if (videoId) {
@@ -129,7 +133,8 @@ export default createPlugin({
         }
         currentSegments = segments;
       });
-      document.addEventListener('crossfade:type2-transition-end', this.onTransitionEnd);
+      document.addEventListener('crossfade:type2-played', this.onCrossfadePlayed);
+      document.addEventListener('crossfade:type2-user-seek', this.onUserSeek);
     },
     onPlayerApiReady(api) {
       playerApi = api;
@@ -141,7 +146,9 @@ export default createPlugin({
       video.addEventListener('emptied', this.resetSegments);
     },
     stop() {
-      document.removeEventListener('crossfade:type2-transition-end', this.onTransitionEnd);
+      document.removeEventListener('crossfade:type2-played', this.onCrossfadePlayed);
+      document.removeEventListener('crossfade:type2-user-seek', this.onUserSeek);
+      transitionSegments.reset();
       playerApi = null;
       segmentsByVideoId.clear();
       currentSegments = [];

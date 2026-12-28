@@ -27,19 +27,17 @@ const SWAP_MS = 60;
 const SWAP_S = 0.06;
 /** Copy → player crossfade at hand-over. */
 const HANDOVER_MS = 250;
-const HANDOVER_S = 0.25;
-/** The hand-over seek aims this far ahead of the copy, covering seek latency. */
-const SEEK_LEAD_S = 0.08;
 /** Residual drift beyond this after a seek triggers one realignment. */
 const RESYNC_TOLERANCE_S = 0.25;
+const ALIGNMENT_TOLERANCE_S = 0.02;
+const ALIGNMENT_PROGRESS_S = 0.3;
+const ALIGNMENT_DEADLINE_S = 20;
+const MAX_ALIGNMENT_SEEKS = 4;
+const FALLBACK_HANDOVER_MS = 30;
 /** How long after the swap the player is advanced to the next track. */
 const ADVANCE_DELAY_S = 0.2;
 /** How much of the player's latest audio an incoming check listens to. */
 const HEAR_SECONDS = 0.25;
-/** Player ↔ copy distance the incoming ear check accepts as locked. */
-const HEAR_SYNC = 0.006;
-/** Seeks the ear check may spend trying to lock the incoming song. */
-const EAR_SEEKS = 3;
 /** Measured player offsets are re-read at most this often. */
 const MEASURE_EVERY_MS = 2000;
 
@@ -398,12 +396,30 @@ export class Type2Engine {
   private realignAfter = 0;
   private lastIncomingPosition: number | null = null;
   private lastAlignmentTarget: number | null = null;
+  private learnedSeekLead = 0;
+  private alignmentSeekCount = 0;
+  private pendingAlignment: {
+    target: number;
+    copyAtSeek: number;
+    issuedAt: number;
+    didSeek: boolean;
+    settledAt: number | null;
+    settledPosition: number | null;
+  } | null = null;
+  private bestAlignmentError = Infinity;
+  private bestAlignmentCorrection = 0;
+  private bestAlignmentReliable = false;
+  private finishingBestAlignment = false;
   private observedVideo: HTMLVideoElement | null = null;
   private lastReloadAt: number | null = null;
   private reloadRecovery: (() => void) | null = null;
 
   private readonly onIncomingEmptied = () => {
     if (this.context) this.lastReloadAt = this.context.currentTime;
+    this.detachSeeked();
+    this.ownsSeek = false;
+    this.pendingAlignment = null;
+    this.alignSeeks = 0;
   };
 
   private watchIncomingVideo(video: HTMLVideoElement) {
@@ -716,6 +732,12 @@ export class Type2Engine {
     this.realignAfter = 0;
     this.lastIncomingPosition = null;
     this.lastAlignmentTarget = null;
+    this.alignmentSeekCount = 0;
+    this.pendingAlignment = null;
+    this.bestAlignmentError = Infinity;
+    this.bestAlignmentCorrection = 0;
+    this.bestAlignmentReliable = false;
+    this.finishingBestAlignment = false;
     this.lastReloadAt = null;
     this.cancelReloadRecovery();
     this.watchIncomingVideo(opts.video);
@@ -859,7 +881,12 @@ export class Type2Engine {
       this.log.warn(
         '[Type2] Incoming copy is nearly exhausted; handing over at the nearest available player position.',
       );
-      this.handOver();
+      this.handOver(true);
+      return true;
+    }
+    if (this.context.currentTime - this.startInAt >= ALIGNMENT_DEADLINE_S) {
+      this.log.warn('[Type2] Alignment deadline reached; using the shortest handover.');
+      this.handOver(true);
       return true;
     }
     if (
@@ -883,12 +910,92 @@ export class Type2Engine {
     if (this.alignSeeks === 0) {
       this.alignSeeks = 1;
       this.realignAfter = this.context.currentTime + 0.5;
-      this.seekPlayerTo(video, this.copyPosition() + SEEK_LEAD_S);
+      if (Math.abs(video.currentTime - this.copyPosition()) <= ALIGNMENT_TOLERANCE_S) {
+        this.pendingAlignment = {
+          target: video.currentTime,
+          copyAtSeek: this.copyPosition(),
+          issuedAt: this.context.currentTime,
+          didSeek: false,
+          settledAt: this.context.currentTime,
+          settledPosition: video.currentTime,
+        };
+        return true;
+      }
+      if (this.alignmentSeekCount >= MAX_ALIGNMENT_SEEKS) {
+        this.log.warn('[Type2] Alignment seek limit reached after a reload.');
+        this.handOver(true);
+        return true;
+      }
+      this.seekPlayerTo(video, this.copyPosition() + this.learnedSeekLead);
+      return true;
+    }
+    const pending = this.pendingAlignment;
+    if (pending) {
+      if (
+        this.ownsSeek ||
+        pending.settledAt === null ||
+        pending.settledPosition === null ||
+        this.context.currentTime - pending.settledAt < ALIGNMENT_PROGRESS_S ||
+        video.currentTime - pending.settledPosition < ALIGNMENT_PROGRESS_S
+      ) return true;
+
+      const observedLead = video.currentTime - pending.target -
+        (this.context.currentTime - pending.issuedAt);
+      if (pending.didSeek && Number.isFinite(observedLead)) {
+        this.learnedSeekLead = Math.min(0.35, Math.max(-0.35, -observedLead));
+      }
+      const earError = opts.useGraph ? this.hearIncoming() : null;
+      const error = earError ?? (video.currentTime - this.copyPosition());
+      if (!Number.isFinite(error)) return true;
+      const correction = pending.target - pending.copyAtSeek;
+      this.log.info(
+        `[Type2] Stable alignment: player=${video.currentTime.toFixed(3)}s copy=${this.copyPosition().toFixed(3)}s error=${(error * 1000).toFixed(1)}ms (${earError === null ? 'position' : 'ear'}), learned lead=${(this.learnedSeekLead * 1000).toFixed(1)}ms, attempt=${this.alignmentSeekCount}.`,
+      );
+      this.pendingAlignment = null;
+      if (
+        (earError !== null && !this.bestAlignmentReliable) ||
+        ((earError !== null) === this.bestAlignmentReliable &&
+          Math.abs(error) < this.bestAlignmentError)
+      ) {
+        this.bestAlignmentError = Math.abs(error);
+        this.bestAlignmentCorrection = correction;
+        this.bestAlignmentReliable = earError !== null;
+      }
+      if (this.finishingBestAlignment || Math.abs(error) <= ALIGNMENT_TOLERANCE_S) {
+        this.handOver(this.finishingBestAlignment);
+        return true;
+      }
+      if (this.alignmentSeekCount >= MAX_ALIGNMENT_SEEKS) {
+        this.log.warn(
+          `[Type2] Alignment attempts exhausted; best measured error=${(this.bestAlignmentError * 1000).toFixed(1)}ms.`,
+        );
+        if (
+          ((this.bestAlignmentReliable && earError === null) ||
+            Math.abs(error) > this.bestAlignmentError) &&
+          this.context.currentTime - this.startInAt < ALIGNMENT_DEADLINE_S - 0.5
+        ) {
+          this.finishingBestAlignment = true;
+          this.alignSeeks++;
+          this.seekPlayerTo(video, this.copyPosition() + this.bestAlignmentCorrection);
+          return true;
+        }
+        this.handOver(true);
+        return true;
+      }
+      this.alignSeeks++;
+      const nextCorrection = earError === null
+        ? this.learnedSeekLead
+        : Math.min(0.7, Math.max(-0.7, correction - error));
+      this.seekPlayerTo(video, this.copyPosition() + nextCorrection);
       return true;
     }
     const drift = Math.abs(this.copyPosition() - video.currentTime);
     if (drift > RESYNC_TOLERANCE_S) {
-      const target = this.copyPosition() + SEEK_LEAD_S;
+      if (this.alignSeeks >= MAX_ALIGNMENT_SEEKS) {
+        this.handOver(true);
+        return true;
+      }
+      const target = this.copyPosition() + this.learnedSeekLead;
       let targetBuffered = false;
       for (let i = 0; i < (video.buffered?.length ?? 0); i++) {
         if (
@@ -909,21 +1016,8 @@ export class Type2Engine {
       }
       return true;
     }
-    // Ear check (graph mode): the tap hears the player even while the line
-    // holds it silent, so the pair's static encode offset is measured and
-    // corrected rather than assumed away.
-    if (opts.useGraph && this.alignSeeks <= EAR_SEEKS) {
-      const error = this.hearIncoming();
-      if (error !== null && Math.abs(error) > HEAR_SYNC) {
-        this.alignSeeks++;
-        this.log.info(
-          `[Type2] Ear check: player ${(error * 1000).toFixed(1)}ms ${error > 0 ? 'ahead of' : 'behind'} the copy; re-aligning.`,
-        );
-        this.seekPlayerTo(video, this.copyPosition() + SEEK_LEAD_S - error);
-        return true;
-      }
-    }
-    this.handOver();
+    // Without an observation from a settled seek there is no safe basis
+    // for a handover; keep the copy until the bounded fallback.
     return true;
   }
 
@@ -941,6 +1035,11 @@ export class Type2Engine {
     tap.getFloatTimeDomainData(all);
     const rate = head.sampleRate;
     const capture = all.subarray(all.length - Math.round(HEAR_SECONDS * rate));
+    let energy = 0;
+    for (const sample of capture) energy += sample * sample;
+    if (!capture.length || Math.sqrt(energy / capture.length) < 0.0005) {
+      return null;
+    }
     const span = capture.length / rate;
     const expected = this.copyPosition() - span;
     const found = locateCapture(
@@ -958,13 +1057,26 @@ export class Type2Engine {
     return Math.max(0, this.context.currentTime - this.startInAt);
   }
 
+  incomingPosition(): number {
+    return this.copyPosition();
+  }
+
   private copyLevel(): number {
     if (!this.inGain) return 0;
     return Math.min(Math.max(this.inGain.gain.value, 0), 1);
   }
 
   private seekPlayerTo(video: HTMLVideoElement, target: number) {
+    this.alignmentSeekCount++;
     this.lastAlignmentTarget = target;
+    this.pendingAlignment = {
+      target,
+      copyAtSeek: this.copyPosition(),
+      issuedAt: this.context?.currentTime ?? 0,
+      didSeek: true,
+      settledAt: null,
+      settledPosition: null,
+    };
     this.log.debug(
       `[Type2] Aligning player to the copy: seek to ${target.toFixed(3)}s.`,
     );
@@ -972,6 +1084,10 @@ export class Type2Engine {
     this.detachSeeked();
     const onSeeked = () => {
       this.ownsSeek = false;
+      if (this.pendingAlignment) {
+        this.pendingAlignment.settledAt = this.context?.currentTime ?? 0;
+        this.pendingAlignment.settledPosition = video.currentTime;
+      }
       this.seekedVideo = null;
       this.seekedListener = null;
     };
@@ -990,7 +1106,7 @@ export class Type2Engine {
   }
 
   /** The copy → player crossfade: complementary ramps, constant loudness. */
-  private handOver() {
+  private handOver(short = false) {
     const opts = this.opts;
     const context = this.context;
     if (!opts || !context || !this.inGain) return;
@@ -1017,12 +1133,14 @@ export class Type2Engine {
     const elapsedMs = (context.currentTime - this.startInAt) * 1000;
     const remainingMs = Math.max(opts.fadeInMs - elapsedMs, 300);
     const now = context.currentTime;
+    const handoverMs = short ? FALLBACK_HANDOVER_MS : HANDOVER_MS;
+    const handoverS = handoverMs / 1000;
     // Completion callbacks are plain JS timers and can be throttled; the
     // audio itself is already correct at this point, so a missed callback
     // only needs the state closed out.
     const armFinishFallback = () => {
       const remainingS = remainingMs / 1000;
-      this.at(now + HANDOVER_S + remainingS + 2, () => {
+      this.at(now + handoverS + remainingS + 2, () => {
         if (!this.active) return;
         this.log.warn(
           '[Type2] Hand-over completion callback missed; finalizing.',
@@ -1038,16 +1156,16 @@ export class Type2Engine {
       this.graph.rampToAt(
         level / Math.max(opts.peak, 0.01),
         now,
-        HANDOVER_MS,
+        handoverMs,
         'linear',
       );
       this.inGain.gain.cancelScheduledValues(now);
       this.inGain.gain.setValueCurveAtTime(
         linearCurve(level, 0),
         now,
-        HANDOVER_S,
+        handoverS,
       );
-      this.at(now + HANDOVER_S, () => {
+      this.at(now + handoverS, () => {
         if (!this.active) return;
         this.graph.setAuxFeedActive(false);
         this.graph.rampTo(1, remainingMs, opts.fadeScaling, () => {
@@ -1063,9 +1181,9 @@ export class Type2Engine {
       opts.setPlayerVolume(level);
       this.cancel.gain.cancelScheduledValues(now);
       this.cancel.gain.setValueAtTime(this.cancel.gain.value, now);
-      this.cancel.gain.setValueCurveAtTime(linearCurve(-1, 0), now, HANDOVER_S);
+      this.cancel.gain.setValueCurveAtTime(linearCurve(-1, 0), now, handoverS);
       const cancelNode = this.cancel;
-      this.at(now + HANDOVER_S + 0.05, () => {
+      this.at(now + handoverS + 0.05, () => {
         // The player's own audio is untouched by then; the node has done
         // its job.
         if (this.cancel === cancelNode) this.stopCancel();
@@ -1075,7 +1193,7 @@ export class Type2Engine {
       this.inGain.gain.setValueCurveAtTime(
         linearCurve(level, 0),
         now,
-        HANDOVER_S,
+        handoverS,
       );
       let scale;
       try {
@@ -1099,7 +1217,7 @@ export class Type2Engine {
         tickScheduler: this.graph.scheduleTick,
         fadeDuration: faderRemainingMs,
       });
-      this.at(now + HANDOVER_S, () => {
+      this.at(now + handoverS, () => {
         if (!this.active) return;
         this.inFader?.fadeTo(opts.peak, () => {
           this.inFader = null;
@@ -1154,6 +1272,7 @@ export class Type2Engine {
     this.handedOver = false;
     this.pausedSince = 0;
     this.lastIncomingPosition = null;
+    this.pendingAlignment = null;
     this.opts = null;
   }
 
