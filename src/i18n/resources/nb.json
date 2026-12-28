@@ -330,64 +330,6 @@
         }
       }
     },
-    "downloader": {
-      "backend": {
-        "dialog": {
-          "error": {
-            "buttons": {
-              "ok": "OK"
-            },
-            "message": "Nedlasting mislyktes …",
-            "title": "Feil i nedlastning."
-          },
-          "start-download-playlist": {
-            "buttons": {
-              "ok": "OK"
-            },
-            "detail": "({{playlistSize}} spor)",
-            "message": "Laster ned {{playlistTitle}}-spillelisten …",
-            "title": "Nedlasting startet"
-          }
-        },
-        "feedback": {
-          "conversion-progress": "Konvertering: {{percent}}%",
-          "converting": "Konverterer …",
-          "done": "Ferdig: {{filePath}}",
-          "download-info": "Laster ned {{artist}} — {{title}} [{{videoId}} …",
-          "download-progress": "Nedlastet: {{percent}}%",
-          "downloading": "Laster ned …",
-          "downloading-counter": "Laster ned {{current}}/{{total}} …",
-          "downloading-playlist": "Laster ned {{playlistTitle}}-spillelisten — {{playlistSize}} spor ({{playlistId}})",
-          "error-while-downloading": "Kunne ikke laste ned «{{author}} — {{title}}»: {{error}}",
-          "folder-already-exists": "{{playlistFolder}}-mappen finnes allerede",
-          "getting-playlist-info": "Henter spillelisteinfo …",
-          "loading": "Laster inn …",
-          "playlist-has-only-one-song": "Spillelisten har kun ett element. Laster ned direkte.",
-          "playlist-id-not-found": "Fant ingen spilleliste-ID",
-          "playlist-is-empty": "Tom spilleliste",
-          "playlist-is-mix-or-private": "Kunne ikke hente spillelisteinfo. Forsikre deg om at den ikke er privat eller «Mikset for deg».\n\n{{error}}",
-          "preparing-file": "Forbereder fil …",
-          "saving": "Lagrer …",
-          "trying-to-get-playlist-id": "Prøver å hente spilleliste-ID: {{playlistId}}",
-          "video-id-not-found": "Fant ikke videoen",
-          "writing-id3": "Skriver ID3-tagger …"
-        }
-      },
-      "description": "Laster ned MP3/kildelyd direkte fra grensesnittet",
-      "menu": {
-        "choose-download-folder": "Velg nedlastningsmappe",
-        "download-playlist": "Last ned spilleliste",
-        "presets": "Forhåndsinnstillinger",
-        "skip-existing": "Hopp over eksisterende filer"
-      },
-      "name": "Nedlaster",
-      "renderer": {
-        "can-not-update-progress": "Kan ikke oppdatere framdrift"
-      },
-      "templates": {
-        "button": "Last ned"
-      }
-    },
     "exponential-volume": {
       "description": "Gjør lydstyrkekontrollen eksponentiell, slik at det er enklere velge lavere lydstyrker.",
       "name": "Eksponentiell lydstyrke"

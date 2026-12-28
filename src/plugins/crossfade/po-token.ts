@@ -203,8 +203,8 @@ let shared: {
 } | null = null;
 
 /**
- * Acuñador compartido por crossfade y el descargador: cada uno suelta el suyo
- * con `dispose` y la ventana oculta se cierra cuando no queda nadie.
+ * Acuñador compartido: cada usuario suelta el suyo con `dispose` y la ventana
+ * oculta se cierra cuando no queda nadie.
  */
 export const acquirePoTokenMinter = (parent: BrowserWindow): PoTokenMinter => {
   if (shared?.parent !== parent) {

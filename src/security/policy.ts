@@ -121,8 +121,6 @@ const INVOKE_CHANNELS = new Set<string>([
   // Plugins using the renderer IPC context
   'audio-data', // crossfade/handoff.ts
   'audio-url', // crossfade/index.ts
-  'download-playlist-request', // downloader/renderer.tsx
-  'download-song', // downloader/renderer.tsx
   'music-together:prompt', // music-together/index.ts
   'peard:captions-selector', // captions-selector/renderer.tsx
   'peard:i18n-resource', // virtual:i18n stub of the renderer bundle
@@ -185,7 +183,6 @@ const RECEIVE_CHANNELS = new Set<string>([
   // Plugins using the renderer IPC context
   'changeVolume', // precise-volume/renderer.ts
   'setVolume', // precise-volume/renderer.ts
-  'downloader-feedback', // downloader/renderer.tsx
   'equalizer:toggle-panel', // equalizer/renderer.tsx
   'pitch-shift:nudge', // pitch-shift/renderer.tsx
   'pitch-shift:set', // pitch-shift/renderer.tsx

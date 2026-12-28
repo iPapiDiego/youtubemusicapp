@@ -178,7 +178,7 @@ if (is.linux()) {
   app.commandLine.appendSwitch('disable-renderer-accessibility');
 }
 
-// SharedArrayBuffer: Required for downloader (@ffmpeg/core-mt)
+// SharedArrayBuffer: Enables SharedArrayBuffer without cross-origin isolation
 // OverlayScrollbar: Required for overlay scrollbars
 // UseOzonePlatform: Required for Wayland support
 // WaylandWindowDecorations: Required for Wayland decorations

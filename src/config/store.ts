@@ -1,9 +1,9 @@
 import Store from 'electron-store';
 
 import { blockers } from '@/plugins/do-not-track/types';
-import { DefaultPresetList, type Preset } from '@/plugins/downloader/types';
 
 import { defaultConfig as defaults } from './defaults';
+import { applyDownloaderRemovalMigration } from './downloader-removal-migration';
 import { applyNoVideoMigration } from './no-video-migration';
 
 import type { TrackerBlockerConfig } from '@/plugins/do-not-track';
@@ -187,31 +187,6 @@ const migrations = {
       store.delete('plugins.discord.listenAlong');
     }
   },
-  '>=2.1.0'(store: IStore) {
-    const originalPreset = store.get('plugins.downloader.preset') as
-      | string
-      | undefined;
-    if (originalPreset) {
-      if (originalPreset !== 'opus') {
-        store.set('plugins.downloader.selectedPreset', 'Custom');
-        store.set('plugins.downloader.customPresetSetting', {
-          extension: 'mp3',
-          ffmpegArgs:
-            (store.get('plugins.downloader.ffmpegArgs') as string[]) ??
-            DefaultPresetList['mp3 (256kbps)'].ffmpegArgs,
-        } satisfies Preset);
-      } else {
-        store.set('plugins.downloader.selectedPreset', 'Source');
-        store.set('plugins.downloader.customPresetSetting', {
-          extension: null,
-          ffmpegArgs:
-            (store.get('plugins.downloader.ffmpegArgs') as string[]) ?? [],
-        } satisfies Preset);
-      }
-      store.delete('plugins.downloader.preset');
-      store.delete('plugins.downloader.ffmpegArgs');
-    }
-  },
   '>=1.20.0'(store: IStore) {
     store.delete('plugins.visualizer'); // default value is now in the plugin
 
@@ -309,11 +284,6 @@ const migrations = {
         cache: true,
         additionalBlockLists: [],
       },
-      downloader: {
-        enabled: false,
-        ffmpegArgs: [], // E.g. ["-b:a", "192k"] for an audio bitrate of 192kb/s
-        downloadFolder: undefined, // Custom download folder (absolute path)
-      },
     };
 
     for (const enabledPlugin of enabledPlugins) {
@@ -339,3 +309,5 @@ export const store = new Store({
 
 // One-time, version-independent: "no video clip" mode for existing profiles.
 applyNoVideoMigration(store);
+// One-time: forgets the removed downloader plugin.
+applyDownloaderRemovalMigration(store);

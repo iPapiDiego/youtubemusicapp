@@ -237,35 +237,6 @@
           "title": "Postavi ograničenje neaktivnosti"
         }
       }
-    },
-    "downloader": {
-      "backend": {
-        "dialog": {
-          "error": {
-            "buttons": {
-              "ok": "OK"
-            },
-            "message": "Ufff! Izvinite, preuzimanje nije uspelo…",
-            "title": "Greška u preuzimanju!"
-          },
-          "start-download-playlist": {
-            "buttons": {
-              "ok": "OK"
-            },
-            "detail": "({{Playlist Size}} pjesme)",
-            "message": "Preuzimanje Plejliste {{playlist Title}}",
-            "title": "Preuzimanje počelo"
-          }
-        },
-        "feedback": {
-          "conversion-progress": "Pretvaranje: {{percent}}%",
-          "converting": "Pretvaranje…",
-          "done": "Gotovo: {{file Path}}",
-          "download-info": "Preuzimanje {{artist}} - {{title}} [{{videoId}}",
-          "download-progress": "Preuzimanje: {{percent}}%",
-          "downloading": "Preuzimanje…"
-        }
-      }
     }
   }
 }

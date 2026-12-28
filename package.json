@@ -57,8 +57,6 @@
     "pnpm": ">=12"
   },
   "dependencies": {
-    "@ffmpeg.wasm/core-mt": "0.12.0",
-    "@ffmpeg.wasm/main": "0.12.0",
     "@floating-ui/dom": "1.8.0",
     "@ghostery/adblocker-electron": "2.20.3",
     "@ghostery/adblocker-electron-preload": "2.20.3",
@@ -72,7 +70,6 @@
     "@mdui/icons": "1.0.4",
     "@xhayper/discord-rpc": "1.5.1",
     "async-mutex": "0.5.0",
-    "bgutils-js": "4.0.3",
     "bgutils-js-legacy": "npm:bgutils-js@3.2.0",
     "color": "5.0.3",
     "conf": "16.0.0",
@@ -87,7 +84,6 @@
     "fast-average-color": "9.6.0",
     "fast-equals": "6.2.2",
     "fflate": "0.8.3",
-    "filenamify": "7.0.3",
     "hono": "4.13.28",
     "howler": "2.2.4",
     "i18next": "27.1.1",
@@ -95,7 +91,6 @@
     "keyboardevents-areequal": "0.2.2",
     "lazy-var": "2.2.2",
     "mdui": "2.1.5",
-    "music-metadata": "^12.4.0",
     "node-html-parser": "9.0.23",
     "peerjs": "1.5.5",
     "semver": "7.8.6",

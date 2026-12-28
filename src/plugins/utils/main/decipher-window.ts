@@ -19,7 +19,7 @@ const BLANK_PAGE = `data:text/html,${encodeURIComponent(
   '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-eval\'">',
 )}`;
 const TIMEOUT_MS = 10_000;
-// Con el descargador en reposo la ventana no se queda ocupando memoria.
+// Sin uso, la ventana no se queda ocupando memoria.
 const IDLE_CLOSE_MS = 5 * 60_000;
 
 type Isolated = {
