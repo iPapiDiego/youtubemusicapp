@@ -845,7 +845,7 @@
         "original-key": "Tono original",
         "phase-locking": "Fijación de fase de alta calidad",
         "reset": "Restablecer tono original",
-        "semitones": "{{value}} semitonos",
+        "semitones": "Semitonos: {{value}}",
         "set": {
           "label": "Elegir tono"
         },
@@ -1170,7 +1170,7 @@
             "mica": "Mica",
             "none": "Ninguno",
             "tabbed": "Con pestañas",
-            "under-page": "Pié de pagina",
+            "under-page": "Pie de página",
             "under-window": "Debajo de ventana",
             "window": "Ventana"
           }
