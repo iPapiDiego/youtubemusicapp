@@ -119,9 +119,6 @@ importers:
       filenamify:
         specifier: 7.0.3
         version: 7.0.3
-      happy-dom:
-        specifier: 21.0.4
-        version: 21.0.4(bufferutil@4.2.0)(utf-8-validate@6.0.6)
       hono:
         specifier: 4.13.28
         version: 4.13.28
@@ -246,6 +243,9 @@ importers:
       glob:
         specifier: 14.0.6
         version: 14.0.6
+      happy-dom:
+        specifier: 21.0.4
+        version: 21.0.4(bufferutil@4.2.0)(utf-8-validate@6.0.6)
       node-gyp:
         specifier: 13.1.0
         version: 13.1.0
