@@ -40,6 +40,7 @@ import {
 } from '@/providers/song-info';
 import { ipcMain } from '@/security/main-ipc';
 
+import { createSessionLoader, fetchTrackInfo } from './session';
 import {
   cropMaxWidth,
   getFolder,
@@ -95,7 +96,6 @@ Platform.shim.eval = (
   return new Function(code)();
 };
 
-let yt: Innertube;
 let win: BrowserWindow;
 let playingUrl: string;
 
@@ -204,23 +204,28 @@ export const getCookieFromWindow = async (win: BrowserWindow) => {
 
 let config: DownloaderPluginConfig;
 
-export const onMainLoad = async ({
-  window: _win,
-  getConfig,
-  ipc,
-}: BackendContext<DownloaderPluginConfig>) => {
-  win = _win;
-  config = await getConfig();
+const SESSION_TIMEOUT_MS = 60_000;
 
-  yt = await Innertube.create({
+const signalFetch = (signal: AbortSignal): typeof fetch => {
+  const netFetch = getNetFetchAsFetch();
+  return (input, init) =>
+    netFetch(input, {
+      ...init,
+      signal: init?.signal ? AbortSignal.any([init.signal, signal]) : signal,
+    });
+};
+
+const prepareSession = async (signal: AbortSignal) => {
+  const fetchFunction = signalFetch(signal);
+  const session = await Innertube.create({
     cache: new UniversalCache(false),
     cookie: await getCookieFromWindow(win),
     generate_session_locally: true,
-    fetch: getNetFetchAsFetch(),
+    fetch: fetchFunction,
   });
 
   const requestKey = 'O43z0dpjhgX20SCx4KAo';
-  const visitorData = yt.session.context.client.visitorData;
+  const visitorData = session.session.context.client.visitorData;
 
   if (visitorData) {
     const cleanUp = (context: Partial<typeof globalThis>) => {
@@ -244,8 +249,6 @@ export const onMainLoad = async ({
         document,
       });
 
-      const fetchFunction = getNetFetchAsFetch();
-
       const bgChallenge = await getChallenge({ requestKey, fetchFunction });
       const interpreterJavascript =
         bgChallenge.interpreterJavascript
@@ -257,7 +260,7 @@ export const onMainLoad = async ({
         // oxlint-disable-next-line typescript/no-implied-eval,typescript/no-unsafe-call
         new Function(interpreterJavascript)();
 
-        yt.session.po_token = await generatePoToken(
+        session.session.po_token = await generatePoToken(
           fetchFunction,
           requestKey,
           visitorData,
@@ -273,6 +276,22 @@ export const onMainLoad = async ({
     }
   }
 
+  return session;
+};
+
+const sessionLoader = createSessionLoader(prepareSession, SESSION_TIMEOUT_MS);
+
+/** Espera la preparación en curso o, si la anterior falló, empieza otra. */
+const ensureSession = () => sessionLoader.get();
+
+export const onMainLoad = async ({
+  window: _win,
+  getConfig,
+  ipc,
+}: BackendContext<DownloaderPluginConfig>) => {
+  win = _win;
+  config = await getConfig();
+
   ipc.handle('download-song', (url: string) => downloadSong(url));
   ipc.on('peard:video-src-changed', (data: GetPlayerResponse) => {
     playingUrl = data.microformat.microformatDataRenderer.urlCanonical;
@@ -283,6 +302,11 @@ export const onMainLoad = async ({
   ipc.handle('download-now-playing', () => downloadNowPlaying());
 
   downloadSongOnFinishSetup({ ipc, getConfig });
+
+  // En segundo plano: usa la red y la carga de la página no puede esperarla.
+  ensureSession().catch((error: unknown) => {
+    console.warn('[Downloader] Could not prepare the session:', error);
+  });
 };
 
 export const onConfigChange = (newConfig: DownloaderPluginConfig) => {
@@ -509,7 +533,8 @@ async function downloadSongUnsafe(
       );
   }
 
-  let info: YTMusic.TrackInfo | YT.VideoInfo = await yt.music.getInfo(id);
+  const track = await fetchTrackInfo(ensureSession, id);
+  let info: YTMusic.TrackInfo | YT.VideoInfo = track.info;
 
   if (!info) {
     throw new Error(
@@ -535,7 +560,7 @@ async function downloadSongUnsafe(
   let bypassedResult: YT.VideoInfo;
   if (playabilityStatus?.status === 'LOGIN_REQUIRED') {
     // Try to bypass the age restriction
-    bypassedResult = await getAndroidTvInfo(id);
+    bypassedResult = await getAndroidTvInfo(track.session, id);
     playabilityStatus = bypassedResult.playability_status;
 
     if (playabilityStatus?.status === 'LOGIN_REQUIRED') {
@@ -932,6 +957,13 @@ export async function downloadPlaylist(givenUrl?: string | URL) {
   sendFeedback(t('plugins.downloader.backend.feedback.getting-playlist-info'));
   let playlist: YTMusic.Playlist;
   const items: YTNodes.MusicResponsiveListItem[] = [];
+  let yt: Innertube;
+  try {
+    yt = await ensureSession();
+  } catch (error: unknown) {
+    sendError(error as Error);
+    return;
+  }
   try {
     playlist = await yt.music.getPlaylist(playlistId);
     if (playlist?.items) {
@@ -1144,7 +1176,10 @@ const getMetadata = (info: YTMusic.TrackInfo): CustomSongInfo => ({
 });
 
 // This is used to bypass age restrictions
-const getAndroidTvInfo = async (id: string): Promise<YT.VideoInfo> => {
+const getAndroidTvInfo = async (
+  yt: Innertube,
+  id: string,
+): Promise<YT.VideoInfo> => {
   // GetInfo 404s with the bypass, so we use getBasicInfo instead
   // that's fine as we only need the streaming data
   return await yt.getBasicInfo(id, {
