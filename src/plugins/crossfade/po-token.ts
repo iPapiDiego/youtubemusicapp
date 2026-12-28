@@ -1,6 +1,8 @@
 import { BrowserWindow } from 'electron';
 
 // bgutils-js 4 dropped the prebuilt browser bundle this hidden-window bridge needs.
+import { createSingleWindow } from './single-window';
+
 import bgutilsSource from '../../../node_modules/bgutils-js-legacy/bundle/index.cjs?raw';
 
 // BotGuard refuses to run from the main process (no real DOM) and the YTM page
@@ -112,8 +114,6 @@ const withTimeout = async <T>(
 };
 
 const createPoTokenMinter = (parent: BrowserWindow): PoTokenMinter => {
-  let windowPromise: Promise<BrowserWindow | null> | null = null;
-
   const createWindow = async (): Promise<BrowserWindow | null> => {
     if (parent.isDestroyed()) return null;
 
@@ -158,18 +158,10 @@ const createPoTokenMinter = (parent: BrowserWindow): PoTokenMinter => {
     }
   };
 
-  const getWindow = async (): Promise<BrowserWindow | null> => {
-    if (windowPromise) {
-      const existing = await windowPromise;
-      if (existing && !existing.isDestroyed()) return existing;
-      windowPromise = null;
-    }
-    windowPromise = createWindow();
-    return windowPromise;
-  };
+  const hiddenWindow = createSingleWindow(createWindow);
 
   const mint = async (videoID: string): Promise<string | null> => {
-    const hidden = await getWindow();
+    const hidden = await hiddenWindow.get();
     if (!hidden) return null;
 
     try {
@@ -189,7 +181,7 @@ const createPoTokenMinter = (parent: BrowserWindow): PoTokenMinter => {
   };
 
   const reset = async (): Promise<void> => {
-    const hidden = windowPromise ? await windowPromise : null;
+    const hidden = await hiddenWindow.peek();
     if (!hidden || hidden.isDestroyed()) return;
     try {
       await hidden.webContents.executeJavaScript(
@@ -201,14 +193,7 @@ const createPoTokenMinter = (parent: BrowserWindow): PoTokenMinter => {
     }
   };
 
-  const dispose = async (): Promise<void> => {
-    const pending = windowPromise;
-    windowPromise = null;
-    const hidden = await pending;
-    if (hidden && !hidden.isDestroyed()) hidden.destroy();
-  };
-
-  return { mint, reset, dispose };
+  return { mint, reset, dispose: hiddenWindow.dispose };
 };
 
 let shared: {

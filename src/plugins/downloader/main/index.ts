@@ -147,13 +147,18 @@ const mintSessionPoToken = async (identifier: string, signal: AbortSignal) => {
   try {
     const { acquirePoTokenMinter } =
       await import('@/plugins/crossfade/po-token');
+    // Pudo abortar mientras se cargaba el módulo: ese aviso ya no llega.
+    if (signal.aborted) return null;
     const minter = acquirePoTokenMinter(win);
-    const aborted = new Promise<null>((resolve) =>
-      signal.addEventListener('abort', () => resolve(null), { once: true }),
-    );
+    let onAbort = () => {};
+    const aborted = new Promise<null>((resolve) => {
+      onAbort = () => resolve(null);
+      signal.addEventListener('abort', onAbort, { once: true });
+    });
     try {
       return await Promise.race([minter.mint(identifier), aborted]);
     } finally {
+      signal.removeEventListener('abort', onAbort);
       // No se espera: cerrar la ventana no debe retrasar la sesión.
       minter.dispose().catch(() => undefined);
     }
