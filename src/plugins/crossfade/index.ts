@@ -27,6 +27,15 @@ import type { PoTokenMinter } from './po-token';
 import type { RendererContext } from '@/types/contexts';
 import type { MusicPlayer } from '@/types/music-player';
 
+const setType2Transition = (active: boolean) => {
+  const root = document.documentElement;
+  const wasActive = root.hasAttribute('data-crossfade-type2-transition');
+  root.toggleAttribute('data-crossfade-type2-transition', active);
+  if (wasActive && !active) {
+    document.dispatchEvent(new Event('crossfade:type2-transition-end'));
+  }
+};
+
 export type CrossfadePluginConfig = {
   enabled: boolean;
   type: 1 | 2;
@@ -568,14 +577,19 @@ export default createPlugin<
     async start({ ipc, getConfig }) {
       this.config = await getConfig();
       this.ipc = ipc;
+      document.documentElement.toggleAttribute('data-crossfade-type2', this.config.type === 2);
     },
     stop() {
       this.setupGeneration++;
       this.cleanup?.();
       this.cleanup = undefined;
+      setType2Transition(false);
+      document.documentElement.removeAttribute('data-crossfade-type2');
     },
     onConfigChange(newConfig) {
       this.config = newConfig;
+      document.documentElement.toggleAttribute('data-crossfade-type2', newConfig.type === 2);
+      if (newConfig.type !== 2) setType2Transition(false);
     },
     async onPlayerApiReady(playerApi: MusicPlayer) {
       // The graph init awaits (step-aside checks + registry seeding) can
@@ -812,6 +826,7 @@ export default createPlugin<
         handoffVideoFader?.cancelFade();
         handoffVideoFader = null;
         if (engine.active) engine.abort();
+        setType2Transition(false);
         if (syncedAudio) {
           syncedAudio.unload();
           syncedAudio = null;
@@ -1117,6 +1132,7 @@ export default createPlugin<
               },
               onHandoverDone: () => {
                 log.info('[Type2] Hand-over completed.');
+                setType2Transition(false);
                 if (fadeInPollTimer) {
                   clearInterval(fadeInPollTimer);
                   fadeInPollTimer = null;
@@ -1138,6 +1154,7 @@ export default createPlugin<
               },
             });
             if (type2Started) {
+              setType2Transition(true);
               // The decoded copies carry the audio; the Howl shadow is
               // not needed for this transition.
               fadingAudio?.unload();
@@ -1815,6 +1832,7 @@ export default createPlugin<
           `[Track Change] Track changed from ${currentTrackId ?? 'none'} to ${newVideoId}. Current state: ${state}`,
         );
         currentTrackId = newVideoId;
+        if (!engine.active) engine.cancelReloadRecovery();
         rejectedType2 = null;
         lastSeekTime = 0;
         queueEndSkipLogged = false;
@@ -2042,13 +2060,22 @@ export default createPlugin<
       // arbitrary scrub, so the transition is flushed (same philosophy as
       // automix's input-based cancel).
       const onUserSeekIntent = (event: PointerEvent) => {
-        if (!engine.active) return;
         const target = event.target as Element | null;
         if (target?.closest?.('ytmusic-player-bar')) {
-          flushTransition('user seek (player bar)');
+          engine.cancelReloadRecovery();
+          if (engine.active) flushTransition('user seek (player bar)');
         }
       };
       document.addEventListener('pointerdown', onUserSeekIntent, true);
+      const onUserSeekKey = (event: KeyboardEvent) => {
+        if (['ArrowLeft', 'ArrowRight', 'Home', 'End', 'j', 'l'].includes(event.key)) {
+          const target = event.target as Element | null;
+          if (target?.closest?.('input, textarea, [contenteditable="true"]')) return;
+          engine.cancelReloadRecovery();
+          if (engine.active) flushTransition('user seek (keyboard)');
+        }
+      };
+      document.addEventListener('keydown', onUserSeekKey, true);
 
       document.addEventListener('videodatachange', onVideoDataChange);
       window.navigation?.addEventListener('navigate', onNavigate);
@@ -2095,6 +2122,7 @@ export default createPlugin<
           currentBoundVideo = null;
         }
         document.removeEventListener('pointerdown', onUserSeekIntent, true);
+        document.removeEventListener('keydown', onUserSeekKey, true);
         document.removeEventListener('videodatachange', onVideoDataChange);
         window.navigation?.removeEventListener('navigate', onNavigate);
       };

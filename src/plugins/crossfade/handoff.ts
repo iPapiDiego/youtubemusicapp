@@ -1,5 +1,6 @@
 import { toDecodableBuffer } from './decode-buffer';
 import { createFadeScale, VolumeFader, type VolumeControllable } from './fader';
+import { readyForAlignment, watchLateReload } from './incoming-stability';
 
 import type { CrossfadeAudioGraph } from './audio-graph';
 import type { QueueItem, RepeatMode } from '@/types/datahost-get-state';
@@ -356,6 +357,7 @@ export class Type2Engine {
   private readonly graph: CrossfadeAudioGraph;
   private decodeToken = 0;
   private readonly cache = new Map<string, TrackParts>();
+  private readonly inFlight = new Map<string, Promise<TrackParts | null>>();
 
   private tap: AnalyserNode | null = null;
   /** Last measured (reported → real) position offset of the playing track. */
@@ -395,6 +397,30 @@ export class Type2Engine {
   private pausedSince = 0;
   private realignAfter = 0;
   private lastIncomingPosition: number | null = null;
+  private observedVideo: HTMLVideoElement | null = null;
+  private lastReloadAt: number | null = null;
+  private reloadRecovery: (() => void) | null = null;
+
+  private readonly onIncomingEmptied = () => {
+    if (this.context) this.lastReloadAt = this.context.currentTime;
+  };
+
+  private watchIncomingVideo(video: HTMLVideoElement) {
+    if (this.observedVideo === video || !video.addEventListener) return;
+    this.observedVideo?.removeEventListener('emptied', this.onIncomingEmptied);
+    this.observedVideo = video;
+    video.addEventListener('emptied', this.onIncomingEmptied);
+  }
+
+  private detachIncomingVideo() {
+    this.observedVideo?.removeEventListener('emptied', this.onIncomingEmptied);
+    this.observedVideo = null;
+  }
+
+  cancelReloadRecovery() {
+    this.reloadRecovery?.();
+    this.reloadRecovery = null;
+  }
 
   constructor(invoke: Invoke, log: Logger, graph: CrossfadeAudioGraph) {
     this.invoke = invoke;
@@ -410,6 +436,18 @@ export class Type2Engine {
   }
 
   private async decode(videoId: string): Promise<TrackParts | null> {
+    const pending = this.inFlight.get(videoId);
+    if (pending) return pending;
+    const task = this.decodeUncached(videoId);
+    this.inFlight.set(videoId, task);
+    try {
+      return await task;
+    } finally {
+      if (this.inFlight.get(videoId) === task) this.inFlight.delete(videoId);
+    }
+  }
+
+  private async decodeUncached(videoId: string): Promise<TrackParts | null> {
     const cached = this.cache.get(videoId);
     if (cached) {
       // Refresh recency so eviction keeps the current and next tracks
@@ -632,7 +670,7 @@ export class Type2Engine {
     if (
       !Number.isFinite(opts.video.duration) ||
       opts.video.duration <= 0 ||
-      Math.abs(opts.video.duration - duration) > 0.25 ||
+      Math.abs(opts.video.duration - duration) > 0.5 ||
       opts.video.readyState < 3
     ) {
       return false;
@@ -657,7 +695,11 @@ export class Type2Engine {
     const oldFadeStart = Math.max(swapEnd + 0.05, oldEnd - fadeOutS);
     const inAt = oldEnd - overlapS;
     // The incoming copy must outlast the pre-hand-over stretch it covers
-    if (inAt <= startAt || to.head.duration < oldEnd - inAt + 1.5) {
+    if (
+      inAt <= startAt ||
+      to.head.duration <
+        Math.max(oldEnd - inAt + 1.5, (opts.fadeInMs / 1000) + 1.5, 5)
+    ) {
       return false;
     }
 
@@ -672,6 +714,9 @@ export class Type2Engine {
     this.pausedSince = 0;
     this.realignAfter = 0;
     this.lastIncomingPosition = null;
+    this.lastReloadAt = null;
+    this.cancelReloadRecovery();
+    this.watchIncomingVideo(opts.video);
     this.expectedNextId = opts.expectedNextId;
     this.startInAt = inAt;
     this.headDuration = to.head.duration;
@@ -776,6 +821,7 @@ export class Type2Engine {
 
     const video = opts.getPlayerVideo();
     if (!video) return true;
+    this.watchIncomingVideo(video);
     if (video.paused) {
       // Load-related pauses are brief; a player paused for longer means the
       // user stopped the music — the copies must not keep sounding.
@@ -814,6 +860,15 @@ export class Type2Engine {
       this.handOver();
       return true;
     }
+    if (
+      !readyForAlignment(
+        this.context.currentTime - this.startInAt,
+        opts.fadeInMs ?? 0,
+        this.lastReloadAt === null
+          ? null
+          : this.context.currentTime - this.lastReloadAt,
+      )
+    ) return true;
     if (video.seeking || video.readyState < 3 || video.currentTime <= 0) {
       return true;
     }
@@ -936,6 +991,16 @@ export class Type2Engine {
     const opts = this.opts;
     const context = this.context;
     if (!opts || !context || !this.inGain) return;
+    this.detachIncomingVideo();
+    const player = opts.getPlayerVideo();
+    if (player && opts.getCurrentVideoId() === opts.expectedNextId) {
+      this.cancelReloadRecovery();
+      this.reloadRecovery = watchLateReload(
+        player,
+        opts.expectedNextId,
+        opts.getCurrentVideoId,
+      );
+    }
     const level = this.copyLevel();
     this.handedOver = true;
     this.log.info(
@@ -1045,6 +1110,8 @@ export class Type2Engine {
   abort() {
     const context = this.context;
     this.clearTimers();
+    this.detachIncomingVideo();
+    this.cancelReloadRecovery();
     this.detachSeeked();
     this.ownsSeek = false;
     this.inFader?.cancelFade();
@@ -1088,6 +1155,7 @@ export class Type2Engine {
   /** Drops the cache and every node; the plugin is being torn down. */
   dispose() {
     this.decodeToken++;
+    this.inFlight.clear();
     this.abort();
     this.cache.clear();
     if (this.tap) {

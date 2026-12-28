@@ -3,10 +3,12 @@ import is from 'electron-is';
 import { t } from '@/i18n';
 import { createPlugin } from '@/utils';
 
+import { applySegmentSkips } from './crossfade-policy';
 import { sortSegments } from './segments';
 
 import type { Segment, SkipSegment } from './types';
 import type { GetPlayerResponse } from '@/types/get-player-response';
+import type { MusicPlayer } from '@/types/music-player';
 
 export type SponsorBlockPluginConfig = {
   enabled: boolean;
@@ -22,6 +24,21 @@ export type SponsorBlockPluginConfig = {
 };
 
 let currentSegments: Segment[] = [];
+const segmentsByVideoId = new Map<string, Segment[]>();
+let playerApi: MusicPlayer | null = null;
+
+const applySegments = (target: HTMLVideoElement) => {
+  const root = document.documentElement;
+  const type2 = root.hasAttribute('data-crossfade-type2');
+  const transition = root.hasAttribute('data-crossfade-type2-transition');
+  const playingId = playerApi?.getVideoData?.()?.video_id;
+  const segments = type2 ? segmentsByVideoId.get(playingId ?? '') ?? [] : currentSegments;
+  applySegmentSkips(target, segments, type2, transition, (segment) => {
+    if (window.electronIs.dev()) {
+      console.log('SponsorBlock: skipping segment', segment);
+    }
+  });
+};
 
 export default createPlugin({
   name: () => t('plugins.sponsorblock.name'),
@@ -38,7 +55,7 @@ export default createPlugin({
       'selfpromo',
       'music_offtopic',
     ],
-  } as SponsorBlockPluginConfig,
+  } satisfies SponsorBlockPluginConfig,
   async backend({ getConfig, ipc }) {
     const fetchSegments = async (
       apiURL: string,
@@ -81,34 +98,41 @@ export default createPlugin({
         categories,
         data?.videoDetails?.videoId,
       );
-      ipc.send('sponsorblock-skip', segments);
+      ipc.send('sponsorblock-skip', { videoId: data?.videoDetails?.videoId, segments });
     });
   },
   renderer: {
     timeUpdateListener: (e: Event) => {
       if (e.target instanceof HTMLVideoElement) {
-        const target = e.target;
-
-        for (const segment of currentSegments) {
-          if (
-            target.currentTime >= segment[0] &&
-            target.currentTime < segment[1]
-          ) {
-            target.currentTime = segment[1];
-            if (window.electronIs.dev()) {
-              console.log('SponsorBlock: skipping segment', segment);
-            }
-          }
-        }
+        applySegments(e.target);
       }
     },
-    resetSegments: () => (currentSegments = []),
+    resetSegments: () => {
+      if (!document.documentElement.hasAttribute('data-crossfade-type2-transition')) {
+        currentSegments = [];
+      }
+    },
+    onTransitionEnd: () => {
+      const video = document.querySelector<HTMLVideoElement>('video');
+      if (video) applySegments(video);
+    },
     start({ ipc }) {
-      ipc.on('sponsorblock-skip', (segments: Segment[]) => {
+      ipc.on('sponsorblock-skip', ({ videoId, segments }: { videoId: string; segments: Segment[] }) => {
+        if (videoId) {
+          segmentsByVideoId.delete(videoId);
+          segmentsByVideoId.set(videoId, segments);
+          while (segmentsByVideoId.size > 4) {
+            const oldest = segmentsByVideoId.keys().next().value;
+            if (oldest === undefined) break;
+            segmentsByVideoId.delete(oldest);
+          }
+        }
         currentSegments = segments;
       });
+      document.addEventListener('crossfade:type2-transition-end', this.onTransitionEnd);
     },
-    onPlayerApiReady() {
+    onPlayerApiReady(api) {
+      playerApi = api;
       const video = document.querySelector<HTMLVideoElement>('video');
       if (!video) return;
 
@@ -117,6 +141,10 @@ export default createPlugin({
       video.addEventListener('emptied', this.resetSegments);
     },
     stop() {
+      document.removeEventListener('crossfade:type2-transition-end', this.onTransitionEnd);
+      playerApi = null;
+      segmentsByVideoId.clear();
+      currentSegments = [];
       const video = document.querySelector<HTMLVideoElement>('video');
       if (!video) return;
 
