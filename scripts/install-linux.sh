@@ -10,6 +10,8 @@ ICON_URL="https://raw.githubusercontent.com/${REPO}/main/assets/generated/icons/
 DEB_NAME="YouTube-Music-amd64.deb"
 RPM_NAME="YouTube-Music-x86_64.rpm"
 APPIMAGE_NAME="YouTube-Music-x86_64.AppImage"
+MANIFEST_NAME="latest-linux.yml"
+URL_SCHEME="youtubemusic"
 
 # Nombre del paquete que genera electron-builder (name de package.json);
 # el segundo es un respaldo por si algún día se renombra.
@@ -81,6 +83,49 @@ fetch() {
     die "No se pudo descargar ${RELEASE_BASE}/${name}"
   fi
   FETCHED_PATH="${dest}"
+}
+
+# --- Integridad ------------------------------------------------------------
+
+# sha512 en base64, como lo publica electron-builder.
+file_sha512() {
+  local hex
+  if command -v openssl >/dev/null 2>&1; then
+    openssl dgst -sha512 -binary "$1" | openssl base64 -A
+  elif command -v sha512sum >/dev/null 2>&1 && command -v base64 >/dev/null 2>&1; then
+    hex="$(sha512sum <"$1")"
+    printf '%b' "$(printf '%s' "${hex%% *}" | sed 's/../\\x&/g')" | base64 | tr -d '\n'
+  else
+    die "Se necesita openssl o sha512sum para verificar la descarga."
+  fi
+}
+
+# sha512 que latest-linux.yml declara para un archivo; vacío si no lo lista.
+manifest_sha512() {
+  awk -v name="$2" '
+    { sub(/\r$/, "") }
+    /^[^ ]/ { found = 0 }
+    $1 == "-" && $2 == "url:" { found = ($3 == name); next }
+    found && $1 == "sha512:" { print $2; exit }
+  ' "$1"
+}
+
+# Descarga un paquete y solo lo da por bueno si coincide con latest-linux.yml.
+fetch_verified() {
+  local name="$1"
+  local manifest expected actual
+  fetch "${MANIFEST_NAME}"
+  manifest="${FETCHED_PATH}"
+  expected="$(manifest_sha512 "${manifest}" "${name}")"
+  if [[ -z "${expected}" ]]; then
+    die "${MANIFEST_NAME} no incluye el sha512 de ${name}; no se instala nada. Puede que se esté publicando una release: vuelve a intentarlo en unos minutos."
+  fi
+  fetch "${name}"
+  actual="$(file_sha512 "${FETCHED_PATH}")"
+  if [[ "${actual}" != "${expected}" ]]; then
+    die "El sha512 de ${name} no coincide; no se instala nada. La descarga puede estar incompleta o haber salido una release a la vez: vuelve a intentarlo."
+  fi
+  log "sha512 de ${name} verificado."
 }
 
 # --- Versiones -------------------------------------------------------------
@@ -171,6 +216,33 @@ detect_installed() {
   fi
 }
 
+# --- Enlaces youtubemusic:// -----------------------------------------------
+
+# Declara el esquema en la entrada de menú de la AppImage (también en las
+# creadas por versiones anteriores) y la deja como su manejador.
+register_url_scheme() {
+  local desktop_dir="${HOME}/.local/share/applications"
+  local desktop_file="${desktop_dir}/youtube-music.desktop"
+  local mime="x-scheme-handler/${URL_SCHEME}"
+  local staged="${desktop_dir}/.youtube-music.desktop.new.$$"
+
+  [[ -f "${desktop_file}" ]] || return 0
+  if ! grep -q '^MimeType=' "${desktop_file}"; then
+    STAGED_FILE="${staged}"
+    awk -v line="MimeType=${mime};" '{ print } $0 == "[Desktop Entry]" { print line }' \
+      "${desktop_file}" >"${staged}"
+    mv -f "${staged}" "${desktop_file}"
+    STAGED_FILE=""
+  fi
+
+  if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database "${desktop_dir}" >/dev/null 2>&1 || true
+  fi
+  if command -v xdg-mime >/dev/null 2>&1; then
+    xdg-mime default youtube-music.desktop "${mime}" >/dev/null 2>&1 || true
+  fi
+}
+
 # --- Instalación -----------------------------------------------------------
 
 install_appimage() {
@@ -184,7 +256,7 @@ install_appimage() {
   local vfile
   local icon_entry
 
-  fetch "${APPIMAGE_NAME}"
+  fetch_verified "${APPIMAGE_NAME}"
 
   mkdir -p "${apps_dir}" "${icon_dir}" "${desktop_dir}"
   # Reemplazo atómico: se copia junto al destino y se renombra encima.
@@ -218,11 +290,10 @@ ${icon_entry}
 Terminal=false
 Categories=AudioVideo;Audio;Player;
 StartupWMClass=glassymusic.nankill
+MimeType=x-scheme-handler/${URL_SCHEME};
 EOF
 
-  if command -v update-desktop-database >/dev/null 2>&1; then
-    update-desktop-database "${desktop_dir}" >/dev/null 2>&1 || true
-  fi
+  register_url_scheme
 
   log "YouTube Music instalado en ${appimage_dest}"
   log "Entrada de menú creada en ${desktop_file}"
@@ -366,6 +437,9 @@ main() {
     log "Última release: ${LATEST_VERSION}."
     if [[ -n "${current}" && "${FORCE_REINSTALL}" -eq 0 ]] && is_up_to_date "${current}" "${LATEST_VERSION}"; then
       log "Ya tienes la última versión (${current}). Usa --force para reinstalar igualmente."
+      if [[ "${kind}" == "appimage" ]]; then
+        register_url_scheme
+      fi
       install_update_command
       exit 0
     fi
@@ -376,7 +450,7 @@ main() {
 
   case "${manager}" in
     apt)
-      fetch "${DEB_NAME}"
+      fetch_verified "${DEB_NAME}"
       if [[ "${FORCE_REINSTALL}" -eq 1 ]]; then
         log "Reinstalando ${DEB_NAME} con apt (se pedirá sudo)…"
         run_root apt-get install -y --reinstall "${FETCHED_PATH}"
@@ -387,7 +461,7 @@ main() {
       log "YouTube Music instalado. Búscalo como «YouTube Music» en el menú de aplicaciones."
       ;;
     dnf)
-      fetch "${RPM_NAME}"
+      fetch_verified "${RPM_NAME}"
       # dnf reinstall solo funciona si el paquete ya está instalado.
       if [[ "${FORCE_REINSTALL}" -eq 1 && "${INSTALLED_KIND}" == "rpm" ]]; then
         log "Reinstalando ${RPM_NAME} con dnf (se pedirá sudo)…"
@@ -399,7 +473,7 @@ main() {
       log "YouTube Music instalado. Búscalo como «YouTube Music» en el menú de aplicaciones."
       ;;
     zypper)
-      fetch "${RPM_NAME}"
+      fetch_verified "${RPM_NAME}"
       if [[ "${FORCE_REINSTALL}" -eq 1 ]]; then
         log "Reinstalando ${RPM_NAME} con zypper (se pedirá sudo)…"
         run_root zypper --non-interactive install --force "${FETCHED_PATH}"
