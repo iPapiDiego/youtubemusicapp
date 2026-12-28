@@ -91,7 +91,8 @@
         "buttons": {
           "disable": "Desactivar actualizaciones",
           "download": "Descargar",
-          "ok": "OK"
+          "ok": "OK",
+          "whats-new": "Novedades"
         },
         "detail": "Una nueva versión está disponible y puede descargarse en {{downloadLink}}",
         "message": "Hay una nueva versión disponible",
@@ -118,6 +119,13 @@
             "label": "Opciones avanzadas",
             "submenu": {
               "auto-reset-app-cache": "Restablecer la caché de la aplicación al iniciarla",
+              "background-throttling-warning": {
+                "title": "Activar limitación en segundo plano",
+                "message": "El Crossfade tipo 1 (audio en sombra) controla el fundido con temporizadores de JS, que Chromium limita cuando la ventana está oculta o tapada. Con la limitación en segundo plano activada, el Crossfade tipo 1 puede entrecortarse o no activarse. El tipo 2 (sin pausas) no se ve afectado.",
+                "cancel": "Cancelar",
+                "enable-anyway": "Activar igualmente"
+              },
+              "disable-background-throttling": "Desactivar limitación en segundo plano",
               "disable-hardware-acceleration": "Desactivar la aceleración por hardware",
               "edit-config-json": "Editar config.json",
               "override-user-agent": "Sobrescribir User-Agent",
@@ -167,6 +175,13 @@
               "enabled-and-show-app": "Habilitado y mostrar aplicación",
               "play-pause-on-click": "Reproducir/Pausar al hacer clic"
             }
+          },
+          "artwork-resolution": {
+            "label": "Resolución de carátula externa",
+            "low": "Baja (480p)",
+            "medium": "Media (544p, predeterminada)",
+            "high": "Alta (1024p)",
+            "hint": "Para controles multimedia del sistema, Discord y notificaciones; no el reproductor de la app."
           },
           "disk-cache-size": {
             "label": "Tamaño de caché",
@@ -453,7 +468,8 @@
     "crossfade": {
       "description": "Crossfade entre canciones",
       "menu": {
-        "advanced": "Avanzado"
+        "advanced": "Avanzado",
+        "use-po-token": "Usar PoToken (si el Crossfade no funciona bien)"
       },
       "name": "Crossfade [Beta]",
       "prompt": {
@@ -466,9 +482,24 @@
               "linear": "Lineal",
               "logarithmic": "Logarítmico"
             },
-            "seconds-before-end": "Activar Crossfade N segundos antes del final"
+            "seconds-before-end": "Activar Crossfade N segundos antes del final",
+            "type": {
+              "1": "Tipo 1: audio en sombra (antiguo)",
+              "2": "Tipo 2: sin pausas (precarga la siguiente)",
+              "label": "Tipo de Crossfade"
+            }
           },
           "title": "Opciones de Crossfade"
+        },
+        "throttle-warning": {
+          "title": "La limitación en segundo plano está activada",
+          "message": "El Crossfade tipo 1 hace el fundido con temporizadores de JS, que Chromium limita cuando la ventana está oculta o tapada: el fundido puede entrecortarse o no activarse. Desactiva la limitación en segundo plano (Opciones > Opciones avanzadas) o usa el tipo 2, cuyo audio se programa con el reloj de audio y no se ve afectado.",
+          "buttons": {
+            "cancel": "Cancelar",
+            "disable-throttling": "Desactivar limitación y usar tipo 1",
+            "switch-to-type-2": "Cambiar a tipo 2",
+            "use-anyway": "Usar tipo 1 igualmente"
+          }
         }
       }
     },
@@ -526,6 +557,10 @@
         }
       }
     },
+    "dismiss-multidevice-popup": {
+      "description": "Cierra automáticamente el aviso de varios dispositivos",
+      "name": "Cerrar aviso de varios dispositivos"
+    },
     "do-not-track": {
       "description": "Bloquea todo el rastreo de forma predeterminada",
       "menu": {
@@ -574,6 +609,12 @@
           "trying-to-get-playlist-id": "Intentando obtener la ID de la lista de reproducción: {{playlistId}}",
           "video-id-not-found": "Video no encontrado",
           "writing-id3": "Escribiendo las etiquetas ID3…"
+        },
+        "notification": {
+          "done": {
+            "body": "{{name}}\n{{format}}",
+            "title": "Descarga completada"
+          }
         }
       },
       "description": "Descarga audio MP3 / fuente directamente desde la interfaz",
@@ -594,6 +635,7 @@
             "seconds": "Segundos"
           }
         },
+        "download-now-playing": "Descargar canción actual (calidad original)",
         "download-playlist": "Descargar lista de reproducción",
         "presets": "Ajustes preestablecidos",
         "skip-existing": "Saltar archivos existentes"
@@ -609,14 +651,36 @@
     "equalizer": {
       "description": "Añade un ecualizador al reproductor",
       "menu": {
+        "auto-preamp": "Preamplificación automática (evita saturación)",
+        "open": "Abrir ecualizador",
         "presets": {
           "label": "Ajustes preestablecidos",
           "list": {
-            "bass-booster": "Amplificador de graves"
+            "acoustic": "Acústico",
+            "bass-booster": "Amplificador de graves",
+            "bass-reducer": "Reductor de graves",
+            "electronic": "Electrónica",
+            "flat": "Plano",
+            "pop": "Pop",
+            "rock": "Rock",
+            "treble-booster": "Amplificador de agudos",
+            "vocal": "Voces"
           }
-        }
+        },
+        "show-player-bar-control": "Mostrar botón en la barra del reproductor"
       },
-      "name": "Ecualizador"
+      "name": "Ecualizador",
+      "ui": {
+        "auto-preamp": "Preamp. automática",
+        "auto-preamp-tooltip": "Reduce la ganancia automáticamente para evitar distorsión al realzar bandas",
+        "bypass": "Omitir",
+        "close": "Cerrar ecualizador",
+        "custom": "Personalizado",
+        "preamp-off": "Preamp. desactivada",
+        "preamp-value": "Preamp. {{value}} dB",
+        "reset": "Restablecer",
+        "reset-band": "Restablecer banda a 0 dB"
+      }
     },
     "exponential-volume": {
       "description": "Hace que la barra de volumen sea exponencial para que sea más fácil seleccionar volúmenes más bajos.",
@@ -733,6 +797,15 @@
     },
     "performance-improvement": {
       "description": "Mejore el rendimiento habilitando scripts experimentales",
+      "menu": {
+        "content-visibility-list-items": "Omitir diseño de listas fuera de pantalla (content-visibility)",
+        "defer-offscreen-redux": "Aplazar actualizaciones de Redux fuera de pantalla",
+        "remove-touch-overlay-will-change": "Quitar will-change de capas de botones",
+        "rewrite-expensive-has-selectors": "Reescribir selectores :has() costosos de YTM",
+        "rm3": "Reciclar componentes Polymer desconectados (RM3)",
+        "skip-list-item-padding-reflow": "Omitir reflow del relleno del menú de listas",
+        "skip-visibility-logging": "Omitir observadores de impresiones"
+      },
       "name": "Mejora del rendimiento [Beta]"
     },
     "picture-in-picture": {
@@ -758,8 +831,31 @@
         "button": "Picture-in-picture"
       }
     },
+    "pitch-shift": {
+      "description": "Cambia el tono de una canción sin cambiar su velocidad. Sube o baja hasta 12 semitonos, con [ y ] para avanzar y \\ para restablecer. Añade unos 60 ms de latencia de audio, lo que puede desfasar un poco las letras",
+      "menu": {
+        "down": "Bajar tono (−1 semitono)",
+        "original-key": "Tono original",
+        "phase-locking": "Fijación de fase de alta calidad",
+        "reset": "Restablecer tono original",
+        "semitones": "{{value}} semitonos",
+        "set": {
+          "label": "Elegir tono"
+        },
+        "show-player-bar-control": "Mostrar control en la barra del reproductor",
+        "up": "Subir tono (+1 semitono)"
+      },
+      "name": "Cambio de tono",
+      "templates": {
+        "control": "Tono (semitonos)",
+        "reset": "Restablecer el tono original"
+      }
+    },
     "playback-speed": {
       "description": "Escucha rápido, escucha despacio! Añade un control deslizante que ajusta la velocidad de la canción",
+      "menu": {
+        "vinyl-mode": "Modo vinilo (la velocidad cambia el tono)"
+      },
       "name": "Velocidad de reproducción",
       "templates": {
         "button": "Velocidad"
@@ -860,6 +956,78 @@
         }
       }
     },
+    "skip-ai-music": {
+      "description": "Omite artistas y canciones relacionados con IA usando Zoundhub, listas de bloqueo propias y palabras clave del título",
+      "menu": {
+        "allowed-artists": {
+          "label": "Artistas permitidos ({{count}})"
+        },
+        "behavior": {
+          "label": "Al omitir"
+        },
+        "blocked-artists": {
+          "label": "Artistas bloqueados ({{count}})"
+        },
+        "blocked-songs": {
+          "label": "Canciones bloqueadas ({{count}})"
+        },
+        "dislike-on-skip": "Marcar \"No me gusta\" al omitir",
+        "keywords": {
+          "label": "Palabras clave del título ({{count}})"
+        },
+        "skip-common-keywords": "Omitir palabras clave comunes de IA",
+        "use-community-list": "Usar lista de artistas de Zoundhub",
+        "zoundhub": {
+          "label": "Zoundhub",
+          "never": "nunca",
+          "refresh": "Actualizar lista",
+          "status": "{{count}} artistas al {{score}}%+ (actualizado: {{fetched}})",
+          "threshold-value": "Umbral de SubmitHub: {{score}}%"
+        }
+      },
+      "name": "Omitir música de IA",
+      "prompt": {
+        "threshold": {
+          "description": "Omite artistas de Zoundhub con puntuación de IA de SubmitHub igual o superior.",
+          "title": "Umbral de SubmitHub",
+          "value": "{score}% o más"
+        },
+        "list-editor": {
+          "add": "Añadir",
+          "cancel": "Cancelar",
+          "duplicate": "{name} ya está en la lista",
+          "empty": "Aún no hay nada",
+          "remove": "Quitar",
+          "remove-named": "Quitar {name}",
+          "save": "Guardar"
+        },
+        "allowed-artists": {
+          "description": "Estos artistas siempre suenan, aunque estén en una lista de omisión.",
+          "placeholder": "Nombre del artista",
+          "title": "Artistas permitidos"
+        },
+        "blocked-artists": {
+          "description": "Añade cada artista que quieras omitir.",
+          "placeholder": "Nombre del artista",
+          "title": "Artistas bloqueados"
+        },
+        "blocked-songs": {
+          "artist-placeholder": "Artista (opcional)",
+          "description": "Añade artista y título por separado. Deja el artista vacío para bloquear solo por título.",
+          "title": "Canciones bloqueadas",
+          "title-placeholder": "Título"
+        },
+        "keywords": {
+          "description": "Añade una frase para omitir cuando aparezca en el título o el nombre del artista.",
+          "placeholder": "Frase",
+          "title": "Palabras clave del título"
+        }
+      },
+      "renderer": {
+        "block-artist": "Bloquear artista",
+        "block-song": "Bloquear canción"
+      }
+    },
     "skip-disliked-songs": {
       "description": "Omite las canciones que no le gustan",
       "name": "Saltar canciones que no me gustan"
@@ -867,6 +1035,14 @@
     "skip-silences": {
       "description": "Salta automáticamente las secciones silenciosas de las canciones",
       "name": "Saltar silencios"
+    },
+    "smooth-transitions": {
+      "name": "Transiciones suaves",
+      "description": "Funde el volumen al pausar, reanudar o cambiar de canción manualmente, en vez de cortar de golpe. No cubre el clic o corte al cambiar el dispositivo de salida de audio del sistema: ocurre por debajo de la capa de audio del navegador y no se puede suavizar desde aquí.",
+      "menu": {
+        "fade-on-pause": "Fundido al pausar",
+        "fade-on-skip": "Fundido al saltar (siguiente/anterior)"
+      }
     },
     "sponsorblock": {
       "description": "Salta automáticamente las partes no musicales como la introducción/final o secciones de videos musicales donde la canción no está sonando",
@@ -970,6 +1146,8 @@
     "transparent-player": {
       "description": "Hace que la ventana de la aplicación sea transparente",
       "menu": {
+        "open-settings": "Controles de opacidad…",
+        "transparent-fullscreen": "Transparente en pantalla completa",
         "opacity": {
           "label": "Opacidad",
           "submenu": {
@@ -990,6 +1168,19 @@
             "window": "Ventana"
           }
         }
+      },
+      "panel": {
+        "title": "Ajustes de transparencia",
+        "reset": "Restablecer",
+        "close": "Cerrar",
+        "window-opacity": "Opacidad del tinte",
+        "window-opacity-hint": "Tinte oscuro sobre el escritorio o material del sistema",
+        "shader-opacity": "Opacidad del shader",
+        "shader-opacity-hint": "Intensidad del shader animado y el fondo del reproductor",
+        "homepage-blur-opacity": "Opacidad del desenfoque de inicio",
+        "homepage-blur-opacity-hint": "Carátula desenfocada de fondo en Inicio y Buscar",
+        "transparent-fullscreen": "Transparente en pantalla completa",
+        "transparent-fullscreen-hint": "Desactívalo para un fondo opaco en pantalla completa"
       },
       "name": "Reproductor transparente"
     },
