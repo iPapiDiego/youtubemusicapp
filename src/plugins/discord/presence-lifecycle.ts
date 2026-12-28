@@ -28,7 +28,8 @@ export interface PresenceDeps {
     off(event: 'before-quit', listener: () => void): void;
   };
   ipc: {
-    on(channel: string, listener: () => void): void;
+    /** Puede devolver cómo quitar el listener. */
+    on(channel: string, listener: () => void): unknown;
     send: (channel: string) => void;
   };
 }
@@ -40,21 +41,32 @@ export interface PresenceDeps {
  */
 export const createPresenceLifecycle = () => {
   let teardown: (() => void) | undefined;
-  // El IPC de los plugins no permite quitar listeners: se registra una vez.
+  // Se registra una sola vez; solo se repite si stop pudo quitar el anterior.
   let ipcRegistered = false;
+  let removeIpc: unknown;
   let send: PresenceDeps['ipc']['send'] = () => {};
 
-  const stop = () => {
+  const reset = () => {
     teardown?.();
     teardown = undefined;
   };
 
+  const stop = () => {
+    reset();
+    if (typeof removeIpc !== 'function') return;
+    (removeIpc as () => void)();
+    removeIpc = undefined;
+    ipcRegistered = false;
+  };
+
   const start = (deps: PresenceDeps) => {
-    stop();
+    reset();
     send = deps.ipc.send;
     if (!ipcRegistered) {
       ipcRegistered = true;
-      deps.ipc.on('peard:player-api-loaded', () => send(SETUP_TIME_LISTENER));
+      removeIpc = deps.ipc.on('peard:player-api-loaded', () =>
+        send(SETUP_TIME_LISTENER),
+      );
     }
 
     const { service, songs, app } = deps;

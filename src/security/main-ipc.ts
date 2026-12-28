@@ -56,13 +56,17 @@ export const ipcMain = {
     });
   },
   on(channel: string, listener: Parameters<IpcMain['on']>[1]) {
-    electronIpcMain.on(channel, (event, ...args: unknown[]) => {
+    const wrapped = (event: IpcMainEvent, ...args: unknown[]) => {
       if (isTrusted(event, channel)) {
         listener(event, ...args);
       } else if ('returnValue' in event) {
         event.returnValue = null;
       }
-    });
+    };
+    electronIpcMain.on(channel, wrapped);
+    return () => {
+      electronIpcMain.removeListener(channel, wrapped);
+    };
   },
   once(channel: string, listener: Parameters<IpcMain['once']>[1]) {
     // Keep waiting after an untrusted event; removeAllListeners also removes

@@ -5,7 +5,9 @@ import { verify } from 'hono/jwt';
 import {
   registerCallback,
   type SongInfo,
+  type SongInfoCallback,
   SongInfoEvent,
+  unregisterCallback,
 } from '@/providers/song-info';
 import { LoggerPrefix } from '@/utils';
 
@@ -78,14 +80,15 @@ export const register = (
     shuffle,
   });
 
-  electronApp.once('before-quit', () => {
+  const onQuit = () => {
     send(DataTypes.PlayerStateChanged, {
       isPlaying: false,
       position: lastSongInfo?.elapsedSeconds ?? 0,
     });
-  });
+  };
+  electronApp.once('before-quit', onQuit);
 
-  registerCallback((songInfo, event) => {
+  const onSong: SongInfoCallback = (songInfo, event) => {
     if (event === SongInfoEvent.VideoSrcChanged) {
       send(DataTypes.VideoChanged, { song: songInfo, position: 0 });
     }
@@ -102,7 +105,8 @@ export const register = (
     }
 
     lastSongInfo = { ...songInfo };
-  });
+  };
+  registerCallback(onSong);
 
   ipc.on('peard:volume-changed', (newVolumeState: VolumeState) => {
     volumeState = newVolumeState;
@@ -196,4 +200,10 @@ export const register = (
       },
     })) as (ctx: Context, next: Next) => Promise<Response>,
   );
+
+  // Los listeners IPC los quita el loader; esto es lo que queda fuera de él.
+  return () => {
+    electronApp.off('before-quit', onQuit);
+    unregisterCallback(onSong);
+  };
 };

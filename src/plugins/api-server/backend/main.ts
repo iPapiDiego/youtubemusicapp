@@ -11,7 +11,12 @@ import { WebSocketServer } from 'ws';
 
 import { store } from '@/config/store';
 import { APPLICATION_NAME } from '@/i18n';
-import { registerCallback } from '@/providers/song-info';
+import { createDisposables } from '@/providers/disposables';
+import {
+  registerCallback,
+  type SongInfoCallback,
+  unregisterCallback,
+} from '@/providers/song-info';
 import { createBackend } from '@/utils';
 
 import { API_VERSION } from './api-version';
@@ -37,9 +42,11 @@ export const backend = createBackend<BackendType, APIServerConfig>({
     const config = await ctx.getConfig();
 
     this.init(ctx);
-    registerCallback((songInfo) => {
+    const onSong: SongInfoCallback = (songInfo) => {
       this.songInfo = songInfo;
-    });
+    };
+    registerCallback(onSong);
+    this.disposables?.add(() => unregisterCallback(onSong));
 
     ctx.ipc.on('peard:player-api-loaded', () => {
       ctx.ipc.send('peard:setup-seeked-listener');
@@ -64,6 +71,7 @@ export const backend = createBackend<BackendType, APIServerConfig>({
   },
   stop() {
     this.end();
+    this.disposables?.dispose();
   },
   onConfigChange(config) {
     const old = this.oldConfig;
@@ -144,7 +152,10 @@ export const backend = createBackend<BackendType, APIServerConfig>({
       () => this.volumeState,
     );
     registerAuth(this.app, backendCtx);
-    registerWebsocket(this.app, backendCtx, upgradeWebSocket);
+    this.disposables = createDisposables();
+    this.disposables.add(
+      registerWebsocket(this.app, backendCtx, upgradeWebSocket),
+    );
 
     // swagger
     this.app.openAPIRegistry.registerComponent(

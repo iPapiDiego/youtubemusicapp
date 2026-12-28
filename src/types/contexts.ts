@@ -17,7 +17,7 @@ export interface BackendContext<
   ipc: {
     send: WebContents['send'];
     handle: (event: string, listener: CallableFunction) => void;
-    on: (event: string, listener: CallableFunction) => void;
+    on: (event: string, listener: CallableFunction) => () => void;
     removeHandler: IpcMain['removeHandler'];
   };
 

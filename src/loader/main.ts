@@ -7,8 +7,18 @@ import { t } from '@/i18n';
 import { ipcMain } from '@/security/main-ipc';
 import { LoggerPrefix, startPlugin, stopPlugin } from '@/utils';
 
+import { canUnloadBackend, createPluginIpcRegistry } from './plugin-ipc';
+
 import type { BackendContext } from '@/types/contexts';
 import type { PluginConfig, PluginDef } from '@/types/plugins';
+
+const pluginIpc = createPluginIpcRegistry({
+  handle: (channel, listener: Parameters<typeof ipcMain.handle>[1]) =>
+    ipcMain.handle(channel, listener),
+  on: (channel, listener: Parameters<typeof ipcMain.on>[1]) =>
+    ipcMain.on(channel, listener),
+  removeHandler: (channel) => ipcMain.removeHandler(channel),
+});
 
 const loadedPluginMap: Record<
   string,
@@ -18,41 +28,44 @@ const loadedPluginMap: Record<
 const createContext = (
   id: string,
   win: BrowserWindow,
-): BackendContext<PluginConfig> => ({
-  getConfig: async () =>
-    deepmerge(
-      (await allPlugins())[id].config ?? { enabled: false },
-      config.get(`plugins.${id}`) ?? {},
-    ) as PluginConfig,
-  setConfig: async (newConfig) => {
-    config.setPartial(
-      `plugins.${id}`,
-      newConfig,
-      (await allPlugins())[id].config,
-    );
-  },
+): BackendContext<PluginConfig> => {
+  const ipc = pluginIpc.forPlugin(id);
 
-  ipc: {
-    send: (event: string, ...args: unknown[]) => {
-      win.webContents.send(event, ...args);
+  return {
+    getConfig: async () =>
+      deepmerge(
+        (await allPlugins())[id].config ?? { enabled: false },
+        config.get(`plugins.${id}`) ?? {},
+      ) as PluginConfig,
+    setConfig: async (newConfig) => {
+      config.setPartial(
+        `plugins.${id}`,
+        newConfig,
+        (await allPlugins())[id].config,
+      );
     },
-    handle: (event: string, listener: CallableFunction) => {
-      // oxlint-disable-next-line typescript/no-unsafe-return,typescript/no-unsafe-call
-      ipcMain.handle(event, (_, ...args: unknown[]) => listener(...args));
-    },
-    on: (event: string, listener: CallableFunction) => {
-      ipcMain.on(event, (_, ...args: unknown[]) => {
-        // oxlint-disable-next-line typescript/no-unsafe-call
-        listener(...args);
-      });
-    },
-    removeHandler: (event: string) => {
-      ipcMain.removeHandler(event);
-    },
-  },
 
-  window: win,
-});
+    ipc: {
+      send: (event: string, ...args: unknown[]) => {
+        win.webContents.send(event, ...args);
+      },
+      handle: (event: string, listener: CallableFunction) => {
+        // oxlint-disable-next-line typescript/no-unsafe-return,typescript/no-unsafe-call
+        ipc.handle(event, (_, ...args: unknown[]) => listener(...args));
+      },
+      on: (event: string, listener: CallableFunction) =>
+        ipc.on(event, (_, ...args: unknown[]) => {
+          // oxlint-disable-next-line typescript/no-unsafe-call
+          listener(...args);
+        }),
+      removeHandler: (event: string) => {
+        ipc.removeHandler(event);
+      },
+    },
+
+    window: win,
+  };
+};
 
 export const forceUnloadMainPlugin = async (
   id: string,
@@ -66,12 +79,8 @@ export const forceUnloadMainPlugin = async (
       ctx: 'backend',
       context: createContext(id, win),
     });
-    if (
-      hasStopped ||
-      (hasStopped === null &&
-        typeof plugin.backend !== 'function' &&
-        plugin.backend)
-    ) {
+    if (canUnloadBackend(hasStopped, plugin)) {
+      pluginIpc.dispose(id);
       delete loadedPluginMap[id];
       console.log(
         LoggerPrefix,
@@ -102,6 +111,7 @@ export const forceLoadMainPlugin = async (
   const plugin = await loadMainPlugin(id);
   if (!plugin) return;
 
+  const rollbackIpc = pluginIpc.mark(id);
   try {
     const hasStarted = await startPlugin(id, plugin, {
       ctx: 'backend',
@@ -115,6 +125,7 @@ export const forceLoadMainPlugin = async (
     ) {
       loadedPluginMap[id] = plugin;
     } else {
+      rollbackIpc();
       const message = t('common.console.plugins.load-failed', {
         pluginName: id,
       });
@@ -122,6 +133,7 @@ export const forceLoadMainPlugin = async (
       return Promise.reject(new Error(message));
     }
   } catch (err) {
+    rollbackIpc();
     console.error(
       LoggerPrefix,
       t('common.console.plugins.initialize-failed', { pluginName: id }),
