@@ -394,6 +394,7 @@ export class Type2Engine {
   private handedOver = false;
   private pausedSince = 0;
   private realignAfter = 0;
+  private lastIncomingPosition: number | null = null;
 
   constructor(invoke: Invoke, log: Logger, graph: CrossfadeAudioGraph) {
     this.invoke = invoke;
@@ -626,6 +627,16 @@ export class Type2Engine {
     // The copy plays the stream that was decoded, so its own length is the
     // honest end of the song
     const duration = from.fullDuration || opts.duration;
+    // A different stream can have a different timeline. Swapping to a
+    // shorter decoded tail would cut the actual video off early.
+    if (
+      !Number.isFinite(opts.video.duration) ||
+      opts.video.duration <= 0 ||
+      Math.abs(opts.video.duration - duration) > 0.25 ||
+      opts.video.readyState < 3
+    ) {
+      return false;
+    }
     if (
       offsetInTail < 0 ||
       offsetInTail >= from.tail.duration - 0.1 ||
@@ -640,6 +651,7 @@ export class Type2Engine {
     const maxWindowMs = (oldEnd - swapEnd - 0.1) * 1000;
     const windowMs = Math.min(opts.fadeInMs, opts.fadeOutMs, maxWindowMs);
     const overlapMs = windowMs >= 150 ? windowMs : 0;
+    if (overlapMs === 0) return false;
     const fadeOutS = opts.fadeOutMs / 1000;
     const overlapS = overlapMs / 1000;
     const oldFadeStart = Math.max(swapEnd + 0.05, oldEnd - fadeOutS);
@@ -659,6 +671,7 @@ export class Type2Engine {
     this.alignSeeks = 0;
     this.pausedSince = 0;
     this.realignAfter = 0;
+    this.lastIncomingPosition = null;
     this.expectedNextId = opts.expectedNextId;
     this.startInAt = inAt;
     this.headDuration = to.head.duration;
@@ -776,7 +789,6 @@ export class Type2Engine {
       return true;
     }
     this.pausedSince = 0;
-    if (video.seeking) return true;
     const playingId = opts.getCurrentVideoId();
     if (playingId !== opts.expectedNextId) {
       if (playingId !== null && playingId !== opts.currentTrackId) {
@@ -788,35 +800,57 @@ export class Type2Engine {
       }
       return true;
     }
-    if (video.currentTime <= 0) return true;
     if (!this.inSource || this.context.currentTime < this.startInAt) {
       return true;
     }
-    // The copy is about to run out without the player catching up
+    // Do not cut the copy short at the old 10s timeout. If the bounded
+    // copy is almost exhausted, make one best-effort handover rather than
+    // stopping it and leaving the audio line silent.
     const inEndAt = this.startInAt + this.headDuration;
     if (this.context.currentTime > inEndAt - 1) {
       this.log.warn(
-        '[Type2] Incoming copy ran out; flushing to plain playback.',
+        '[Type2] Incoming copy is nearly exhausted; handing over at the nearest available player position.',
       );
-      this.abort();
-      return false;
+      this.handOver();
+      return true;
     }
+    if (video.seeking || video.readyState < 3 || video.currentTime <= 0) {
+      return true;
+    }
+
+    const advanced =
+      this.lastIncomingPosition !== null &&
+      video.currentTime > this.lastIncomingPosition + 0.02;
+    this.lastIncomingPosition = video.currentTime;
 
     if (this.alignSeeks === 0) {
       this.alignSeeks = 1;
+      this.realignAfter = this.context.currentTime + 0.5;
       this.seekPlayerTo(video, this.copyPosition() + SEEK_LEAD_S);
       return true;
     }
     const drift = Math.abs(this.copyPosition() - video.currentTime);
-    if (drift > RESYNC_TOLERANCE_S && this.alignSeeks < 3) {
-      this.alignSeeks++;
-      this.seekPlayerTo(video, this.copyPosition() + SEEK_LEAD_S);
-      return true;
-    }
     if (drift > RESYNC_TOLERANCE_S) {
-      this.log.warn(
-        `[Type2] Player still ${(drift * 1000).toFixed(0)}ms off after 3 seeks; handing over anyway (masked by the crossfade).`,
-      );
+      const target = this.copyPosition() + SEEK_LEAD_S;
+      let targetBuffered = false;
+      for (let i = 0; i < (video.buffered?.length ?? 0); i++) {
+        if (
+          video.buffered.start(i) <= target &&
+          target <= video.buffered.end(i)
+        ) {
+          targetBuffered = true;
+          break;
+        }
+      }
+      if (advanced && targetBuffered) return true;
+      if (this.context.currentTime >= this.realignAfter) {
+        this.alignSeeks++;
+        this.realignAfter =
+          this.context.currentTime +
+          Math.min(0.5 * (2 ** (this.alignSeeks - 1)), 8);
+        this.seekPlayerTo(video, target);
+      }
+      return true;
     }
     // Ear check (graph mode): the tap hears the player even while the line
     // holds it silent, so the pair's static encode offset is measured and
@@ -1047,6 +1081,7 @@ export class Type2Engine {
     this.advanced = false;
     this.handedOver = false;
     this.pausedSince = 0;
+    this.lastIncomingPosition = null;
     this.opts = null;
   }
 

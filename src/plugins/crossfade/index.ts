@@ -21,6 +21,7 @@ import { createPlugin } from '@/utils';
 import { CrossfadeAudioGraph, type CrossfadeRampHandle } from './audio-graph';
 import { VolumeFader } from './fader';
 import { Type2Engine, isQueueReadable, readNextTrack } from './handoff';
+import { shouldAttemptType2, transitionMode } from './transition-mode';
 
 import type { PoTokenMinter } from './po-token';
 import type { RendererContext } from '@/types/contexts';
@@ -604,6 +605,8 @@ export default createPlugin<
 
       let state: CrossfadeState = 'IDLE';
       let currentTrackId: string | null = null;
+      let rejectedType2: { trackId: string | null; position: number } | null =
+        null;
       let syncedAudio: Howl | null = null;
       let cooldownTimer: ReturnType<typeof setTimeout> | null = null;
       let fadeOutFader: VolumeFader | null = null;
@@ -1143,10 +1146,23 @@ export default createPlugin<
               );
             } else {
               log.info(
-                '[Type2] Engine refused the handoff (copies/correlation unavailable); using type 1.',
+                '[Type2] Engine refused the handoff; letting the track play out.',
               );
             }
           }
+        }
+
+        if (transitionMode(type2Enabled() ? 2 : 1, type2Started) === 'wait') {
+          rejectedType2 = {
+            trackId: currentTrackId,
+            position: video.currentTime,
+          };
+          syncedAudio = fadingAudio;
+          guardVolume = null;
+          guardMuted = null;
+          graph.setTransitionActive(false);
+          state = 'IDLE';
+          return;
         }
 
         // --- Which timers remain, and why (background-throttling audit) ---
@@ -1384,7 +1400,7 @@ export default createPlugin<
           if (engine.active) {
             const owned = engine.onIncomingTick();
             if (engine.handoverStarted) hasFadedIn = true;
-            if (!owned) doFadeIn();
+            if (!owned) flushTransition('type 2 handoff aborted');
             return;
           }
           doFadeIn();
@@ -1396,16 +1412,16 @@ export default createPlugin<
         fadeInPollTimer = setInterval(advanceIncoming, 100);
         fadeInTimeoutTimer = setTimeout(() => {
           doFadeIn();
+          if (engine.active) {
+            // Keep polling an active copy; restoring an out-of-sync player
+            // here would replay the section the copy already played.
+            fadeInTimeoutTimer = null;
+            return;
+          }
           if (fadeInPollTimer) clearInterval(fadeInPollTimer);
           fadeInPollTimer = null;
           fadeInTimeoutTimer = null;
           if (!hasFadedIn) {
-            if (engine.active) {
-              log.warn(
-                '[Type2] Hand-over did not start within the fade-in window; aborting the decoded copies.',
-              );
-              engine.abort();
-            }
             log.warn(
               '[Transition] 10s fade-in window elapsed without the next video ever playing; resetting state to IDLE.',
             );
@@ -1749,6 +1765,13 @@ export default createPlugin<
 
         if (blockedBy) return;
 
+        if (
+          rejectedType2 &&
+          shouldAttemptType2(rejectedType2, currentTrackId, currentTime)
+        ) {
+          rejectedType2 = null;
+        }
+
         // Type 2: arm the next-track decode and the position measurement
         // ahead of the trigger.
         if (type2Enabled()) maybePreloadNext(duration, currentTime);
@@ -1756,6 +1779,12 @@ export default createPlugin<
         // Check if threshold is reached
         if (currentTime >= threshold) {
           if (type2Enabled()) {
+            if (
+              !shouldAttemptType2(rejectedType2, currentTrackId, currentTime)
+            ) {
+              return;
+            }
+            rejectedType2 = null;
             // With no next track (queue end, autoplay off) or repeat-one,
             // advancing early would cut the song short — let it play out /
             // restart naturally instead of crossfading into nothing.
@@ -1786,6 +1815,7 @@ export default createPlugin<
           `[Track Change] Track changed from ${currentTrackId ?? 'none'} to ${newVideoId}. Current state: ${state}`,
         );
         currentTrackId = newVideoId;
+        rejectedType2 = null;
         lastSeekTime = 0;
         queueEndSkipLogged = false;
         // Forensics state is per-track; start clean for the new track.
@@ -1882,6 +1912,14 @@ export default createPlugin<
             engine.realign();
           }
           return;
+        }
+        const seekingVideo = getPlayerVideo();
+        if (
+          rejectedType2 &&
+          seekingVideo &&
+          shouldAttemptType2(rejectedType2, currentTrackId, seekingVideo.currentTime)
+        ) {
+          rejectedType2 = null;
         }
         if (syncedAudio && syncedAudio.state() === 'loaded') {
           const video = getPlayerVideo();
