@@ -4,6 +4,8 @@ import { type BrowserWindow } from 'electron';
 import { ipcMain } from '@/security/main-ipc';
 import { LikeType } from '@/types/datahost-get-state';
 
+import { createValueControls } from './control-args';
+
 // see protocol-handler.ts
 type ArgsType<T> = T | string[] | undefined;
 
@@ -12,16 +14,6 @@ const parseNumberFromArgsType = (args: ArgsType<number>) => {
     return args;
   } else if (Array.isArray(args)) {
     return Number(args[0]);
-  } else {
-    return null;
-  }
-};
-
-const parseBooleanFromArgsType = (args: ArgsType<boolean>) => {
-  if (typeof args === 'boolean') {
-    return args;
-  } else if (Array.isArray(args)) {
-    return args[0] === 'true';
   } else {
     return null;
   }
@@ -39,6 +31,11 @@ const parseStringFromArgsType = (args: ArgsType<string>) => {
 
 export const getSongControls = (win: BrowserWindow) => {
   return {
+    // Con valor: seekTo, goBack, goForward, switchRepeat, setVolume, setFullscreen
+    ...createValueControls(
+      (channel, value) => win.webContents.send(channel, value),
+      (value) => win.setFullScreen(value),
+    ),
     // Playback
     previous: () => win.webContents.send('peard:previous-video'),
     next: () => win.webContents.send('peard:next-video'),
@@ -47,52 +44,12 @@ export const getSongControls = (win: BrowserWindow) => {
     playPause: () => win.webContents.send('peard:toggle-play'),
     like: () => win.webContents.send('peard:update-like', LikeType.Like),
     dislike: () => win.webContents.send('peard:update-like', LikeType.Dislike),
-    seekTo: (seconds: ArgsType<number>) => {
-      const secondsNumber = parseNumberFromArgsType(seconds);
-      if (secondsNumber !== null) {
-        win.webContents.send('peard:seek-to', seconds);
-      }
-    },
-    goBack: (seconds: ArgsType<number>) => {
-      const secondsNumber = parseNumberFromArgsType(seconds);
-      if (secondsNumber !== null) {
-        win.webContents.send('peard:seek-by', -secondsNumber);
-      }
-    },
-    goForward: (seconds: ArgsType<number>) => {
-      const secondsNumber = parseNumberFromArgsType(seconds);
-      if (secondsNumber !== null) {
-        win.webContents.send('peard:seek-by', seconds);
-      }
-    },
     requestShuffleInformation: () => {
       win.webContents.send('peard:get-shuffle');
     },
     shuffle: (enableShuffle?: boolean) =>
       win.webContents.send('peard:shuffle', enableShuffle),
-    switchRepeat: (n: ArgsType<number> = 1) => {
-      const repeat = parseNumberFromArgsType(n);
-      if (repeat !== null) {
-        win.webContents.send('peard:switch-repeat', n);
-      }
-    },
     // General
-    setVolume: (volume: ArgsType<number>) => {
-      const volumeNumber = parseNumberFromArgsType(volume);
-      if (volumeNumber !== null) {
-        win.webContents.send('peard:update-volume', volume);
-      }
-    },
-    setFullscreen: (isFullscreen: ArgsType<boolean>) => {
-      const isFullscreenValue = parseBooleanFromArgsType(isFullscreen);
-      if (isFullscreenValue !== null) {
-        win.setFullScreen(isFullscreenValue);
-        win.webContents.send(
-          'peard:click-fullscreen-button',
-          isFullscreenValue,
-        );
-      }
-    },
     requestFullscreenInformation: () => {
       win.webContents.send('peard:get-fullscreen');
     },
