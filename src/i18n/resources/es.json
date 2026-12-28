@@ -258,6 +258,13 @@
       }
     }
   },
+  "splash": {
+    "connecting": "Conectando…",
+    "loadingInterface": "Cargando interfaz…",
+    "loadingLanguage": "Cargando idioma…",
+    "loadingPlugins": "Cargando complementos…",
+    "starting": "Iniciando…"
+  },
   "plugins": {
     "ad-speedup": {
       "description": "Si se reproduce un anuncio, silencia el audio y fija la velocidad de reproducción en 16x",

@@ -73,6 +73,7 @@ import {
   isSplashWindow,
   setSplashStatus,
 } from '@/providers/splash';
+import { earlySplashText } from '@/providers/splash-text';
 import {
   ipcMain,
   trustLocalDocumentIpc,
@@ -170,8 +171,11 @@ protocol.registerSchemesAsPrivileged([
 app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
 
 // Renderer accessibility lets IME helpers such as fcitx5-lotus walk the
-// accessibility tree (search bar detection) and stall typing.
-app.commandLine.appendSwitch('disable-renderer-accessibility');
+// accessibility tree (search bar detection) and stall typing. Linux only: on
+// macOS the switch would leave VoiceOver without the page.
+if (is.linux()) {
+  app.commandLine.appendSwitch('disable-renderer-accessibility');
+}
 
 // SharedArrayBuffer: Required for downloader (@ffmpeg/core-mt)
 // OverlayScrollbar: Required for overlay scrollbars
@@ -603,7 +607,7 @@ async function createMainWindow() {
   await initHook(win);
   initTheme(win);
 
-  setSplashStatus('Loading plugins…');
+  setSplashStatus(t('splash.loadingPlugins'));
   await loadAllMainPlugins(win);
 
   if (windowPosition) {
@@ -768,7 +772,7 @@ async function createMainWindow() {
   removeContentSecurityPolicy();
 
   win.webContents.on('dom-ready', () => {
-    setSplashStatus('Loading interface…');
+    setSplashStatus(t('splash.loadingInterface'));
 
     if (useInlineMenu && is.windows()) {
       win.setTitleBarOverlay({
@@ -798,7 +802,7 @@ async function createMainWindow() {
     }
   });
 
-  setSplashStatus('Connecting…');
+  setSplashStatus(t('splash.connecting'));
   win.webContents.loadURL(urlToLoad);
 
   return win;
@@ -925,6 +929,14 @@ app.on('activate', async () => {
 const getDefaultLocale = (locale: string) =>
   availableLanguages.includes(locale) ? locale : null;
 
+// Before i18n is loaded: same language choice it will make afterwards.
+const splashText = () =>
+  earlySplashText(
+    config.get('options.language') ??
+      getDefaultLocale(app.getLocale()) ??
+      'en',
+  );
+
 app.whenReady().then(async () => {
   const checkPermission = (permission: string, requestingUrl: string) => {
     const allowed = decidePermission(permission, requestingUrl);
@@ -954,7 +966,7 @@ app.whenReady().then(async () => {
     !config.get('options.disableSplash') &&
     config.get('options.appVisible')
   ) {
-    createSplashWindow(icon);
+    createSplashWindow(icon, splashText().starting);
   }
 
   app.on('before-quit', () => {
@@ -1007,7 +1019,7 @@ app.whenReady().then(async () => {
     10_000,
   );
 
-  setSplashStatus('Loading language…');
+  setSplashStatus(splashText().loadingLanguage);
 
   if (!config.get('options.language')) {
     const locale = getDefaultLocale(app.getLocale());

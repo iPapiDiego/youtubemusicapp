@@ -258,6 +258,13 @@
       }
     }
   },
+  "splash": {
+    "connecting": "Connecting…",
+    "loadingInterface": "Loading interface…",
+    "loadingLanguage": "Loading language…",
+    "loadingPlugins": "Loading plugins…",
+    "starting": "Starting…"
+  },
   "plugins": {
     "ad-speedup": {
       "description": "If an ad play it mutes the audio and sets playback speed to 16x",

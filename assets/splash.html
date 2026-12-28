@@ -170,6 +170,9 @@
     <script>
       (() => {
         const status = document.getElementById('status');
+        // First stage, already translated, painted with the first frame.
+        const first = new URLSearchParams(location.search).get('status');
+        if (first) status.textContent = first;
         // Called from the main process via executeJavaScript. textContent, so a
         // status string can never inject markup.
         window.__splashStatus = (text) => {

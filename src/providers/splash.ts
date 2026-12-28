@@ -88,7 +88,10 @@ export const isSplashWindow = (win: BrowserWindow | null | undefined) =>
 
 export const isSplashOpen = () => !!splashWindow && !splashWindow.isDestroyed();
 
-export const createSplashWindow = (icon: string): BrowserWindow | null => {
+export const createSplashWindow = (
+  icon: string,
+  status: string,
+): BrowserWindow | null => {
   if (splashWindow && !splashWindow.isDestroyed()) return splashWindow;
 
   try {
@@ -155,7 +158,7 @@ export const createSplashWindow = (icon: string): BrowserWindow | null => {
       replayPendingStatuses();
     });
 
-    win.loadFile(SplashHtmlAsset).catch((error: unknown) => {
+    win.loadFile(SplashHtmlAsset, { query: { status } }).catch((error: unknown) => {
       console.warn(`${LoggerPrefix} Could not load the splash screen:`, error);
     });
 
