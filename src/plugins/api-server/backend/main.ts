@@ -5,7 +5,6 @@ import { createServer as createHttpsServer } from 'node:https';
 import { serve, upgradeWebSocket } from '@hono/node-server';
 import { swaggerUI } from '@hono/swagger-ui';
 import { OpenAPIHono as Hono } from '@hono/zod-openapi';
-import { cors } from 'hono/cors';
 import { jwt } from 'hono/jwt';
 import { WebSocketServer } from 'ws';
 
@@ -20,6 +19,7 @@ import {
 import { createBackend } from '@/utils';
 
 import { API_VERSION } from './api-version';
+import { createOriginGuard } from './origin-policy';
 import { registerAuth, registerControl, registerWebsocket } from './routes';
 import { JWTPayloadSchema } from './scheme';
 
@@ -95,13 +95,16 @@ export const backend = createBackend<BackendType, APIServerConfig>({
   init(backendCtx) {
     this.app = new Hono();
 
-    this.app.use('*', cors());
-
-    // for web remote control
-    this.app.use('*', async (ctx, next) => {
-      ctx.header('Access-Control-Allow-Private-Network', 'true');
-      await next();
-    });
+    // Primero la guarda de origen: cubre todas las rutas y la subida a WebSocket.
+    // Lee la configuración en cada petición para aplicar los cambios en caliente.
+    const originGuard: MiddlewareHandler = async (ctx, next) => {
+      const { hostname, allowedOrigins } = await backendCtx.getConfig();
+      return createOriginGuard({
+        listenHostname: hostname,
+        allowedOrigins: Array.isArray(allowedOrigins) ? allowedOrigins : [],
+      })(ctx, next);
+    };
+    this.app.use('*', originGuard);
 
     // middlewares
     const jwtGuard: MiddlewareHandler = async (ctx, next) => {

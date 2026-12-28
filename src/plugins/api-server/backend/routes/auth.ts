@@ -6,10 +6,13 @@ import { sign } from 'hono/jwt';
 import { t } from '@/i18n';
 
 import { type APIServerConfig, AuthStrategy } from '../../config';
+import { createAuthPrompt } from '../auth-prompt';
 
 import type { JWTPayload } from '../scheme';
 import type { HonoApp } from '../types';
 import type { BackendContext } from '@/types/contexts';
+
+const DENY_COOLDOWN_MS = 30_000;
 
 const routes = {
   request: createRoute({
@@ -37,6 +40,9 @@ const routes = {
       403: {
         description: 'Forbidden',
       },
+      429: {
+        description: 'Too Many Requests',
+      },
     },
   }),
 };
@@ -45,17 +51,14 @@ export const register = (
   app: HonoApp,
   { getConfig, setConfig }: BackendContext<APIServerConfig>,
 ) => {
-  app.openapi(routes.request, async (ctx) => {
-    const config = await getConfig();
-    const { id } = ctx.req.param();
-
-    if (config.authorizedClients.includes(id)) {
-      // SKIP CHECK
-    } else if (config.authStrategy === AuthStrategy.AUTH_AT_FIRST) {
+  let remoteAddress: string | undefined;
+  // Una sola instancia por servidor: un aviso abierto y espera tras denegar.
+  const authPrompt = createAuthPrompt({
+    ask: async (id) => {
       const result = await dialog.showMessageBox({
         title: t('plugins.api-server.dialog.request.title'),
         message: t('plugins.api-server.dialog.request.message', {
-          origin: getConnInfo(ctx).remote.address,
+          origin: remoteAddress,
           ID: id,
         }),
         buttons: [
@@ -65,13 +68,28 @@ export const register = (
         defaultId: 1,
         cancelId: 1,
       });
+      return result.response === 0;
+    },
+    now: Date.now,
+    cooldownMs: DENY_COOLDOWN_MS,
+  });
 
-      if (result.response === 1) {
-        ctx.status(403);
+  app.openapi(routes.request, async (ctx) => {
+    const config = await getConfig();
+    const { id } = ctx.req.param();
+
+    // Un cliente ya autorizado, o sin autenticación, no ve ningún aviso.
+    if (
+      !config.authorizedClients.includes(id) &&
+      config.authStrategy === AuthStrategy.AUTH_AT_FIRST
+    ) {
+      remoteAddress = getConnInfo(ctx).remote.address;
+      const result = await authPrompt.request(id);
+
+      if (result !== 'allowed') {
+        ctx.status(result === 'busy' ? 429 : 403);
         return ctx.body(null);
       }
-    } else if (config.authStrategy === AuthStrategy.NONE) {
-      // SKIP CHECK
     }
 
     if (!config.authorizedClients.includes(id)) {

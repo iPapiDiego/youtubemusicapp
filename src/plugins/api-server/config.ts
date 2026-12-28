@@ -13,6 +13,8 @@ export interface APIServerConfig {
   secret: string;
 
   authorizedClients: string[];
+  /** Orígenes web extra que pueden usar la API; solo se edita en el archivo. */
+  allowedOrigins: string[];
   useHttps: boolean;
   certPath: string;
   keyPath: string;
@@ -26,6 +28,7 @@ export const defaultAPIServerConfig: APIServerConfig = {
   secret: generateApiSecret(),
 
   authorizedClients: [],
+  allowedOrigins: [],
   useHttps: false,
   certPath: '',
   keyPath: '',
