@@ -4,6 +4,7 @@ import {
   type Types,
 } from '\u0079\u006f\u0075\u0074\u0075\u0062\u0065i.js';
 
+import { createIdleCloser } from './idle-closer';
 import {
   createRemoteEvaluator,
   type DecipherValues,
@@ -18,6 +19,8 @@ const BLANK_PAGE = `data:text/html,${encodeURIComponent(
   '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-eval\'">',
 )}`;
 const TIMEOUT_MS = 10_000;
+// Con el descargador en reposo la ventana no se queda ocupando memoria.
+const IDLE_CLOSE_MS = 5 * 60_000;
 
 type Isolated = {
   win: BrowserWindow;
@@ -108,6 +111,9 @@ const evaluator = createRemoteEvaluator({
   timeoutMs: TIMEOUT_MS,
 });
 
+// La siguiente llamada la vuelve a crear.
+const idle = createIdleCloser(() => current?.discard(), IDLE_CLOSE_MS);
+
 // De una en una: así el tope cuenta solo la llamada que está corriendo.
 const evaluate = (
   data: Types.BuildScriptResult,
@@ -122,7 +128,8 @@ const evaluate = (
     }
   });
   queue = task.catch(() => undefined);
-  return task;
+  // Contando desde que se encola: no se cierra con llamadas pendientes.
+  return idle.run(() => task);
 };
 
 /**
