@@ -38,6 +38,10 @@ export class DiscordService {
    */
   lastSongInfo?: SongInfo;
   /**
+   * Canción en curso, para publicarla al conectar si aún no llegó ningún evento.
+   */
+  songSource?: () => SongInfo | null;
+  /**
    * Timestamp of the last progress update sent to Discord.
    */
   lastProgressUpdate = 0;
@@ -91,8 +95,9 @@ export class DiscordService {
     this.rpc.on('ready', () => {
       this.reconnectBackoff.reset();
       this.ready = true;
-      if (this.lastSongInfo && this.config) {
-        this.updateActivity(this.lastSongInfo);
+      const songInfo = this.lastSongInfo ?? this.songSource?.();
+      if (songInfo && this.config) {
+        this.updateActivity(songInfo);
       }
     });
 

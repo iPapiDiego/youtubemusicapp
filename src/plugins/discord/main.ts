@@ -1,61 +1,48 @@
 import { app } from 'electron';
 
-import { registerCallback, SongInfoEvent } from '@/providers/song-info';
+import {
+  getCurrentSongInfo,
+  registerCallback,
+  unregisterCallback,
+} from '@/providers/song-info';
 import { createBackend } from '@/utils';
 
-import { TIME_UPDATE_DEBOUNCE_MS } from './constants';
 import { DiscordService } from './discord-service';
+import { createPresenceLifecycle } from './presence-lifecycle';
 
 import type { DiscordPluginConfig } from './index';
 
 export let discordService = null as DiscordService | null;
 
+const presence = createPresenceLifecycle();
+
 export const backend = createBackend<
   {
     config?: DiscordPluginConfig;
-    lastTimeUpdateSent: number;
   },
   DiscordPluginConfig
 >({
-  lastTimeUpdateSent: 0,
-
   async start(ctx) {
     // Get initial configuration from the context
     const config = await ctx.getConfig();
     discordService = new DiscordService(ctx.window, config);
 
-    if (config.enabled) {
-      ctx.window.once('ready-to-show', () => {
-        discordService?.connect(!config.autoReconnect);
-
-        registerCallback((songInfo, event) => {
-          if (!discordService?.isConnected()) return;
-
-          if (event !== SongInfoEvent.TimeChanged) {
-            discordService?.updateActivity(songInfo);
-            this.lastTimeUpdateSent = Date.now();
-          } else {
-            const now = Date.now();
-            if (now - this.lastTimeUpdateSent > TIME_UPDATE_DEBOUNCE_MS) {
-              discordService?.updateActivity(songInfo);
-              this.lastTimeUpdateSent = now; // Record the time of this debounced update
-            }
-          }
-        });
-      });
-    }
-
-    ctx.ipc.on('peard:player-api-loaded', () => {
-      ctx.ipc.send('peard:setup-time-changed-listener');
-    });
-
-    app.on('before-quit', () => {
-      discordService?.cleanup();
+    presence.start({
+      service: discordService,
+      enabled: config.enabled,
+      showErrorDialog: !config.autoReconnect,
+      songs: {
+        register: registerCallback,
+        unregister: unregisterCallback,
+        current: getCurrentSongInfo,
+      },
+      app,
+      ipc: ctx.ipc,
     });
   },
 
   stop() {
-    discordService?.cleanup();
+    presence.stop();
   },
 
   onConfigChange(newConfig) {

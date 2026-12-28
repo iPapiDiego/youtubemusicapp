@@ -1,0 +1,93 @@
+import { TIME_UPDATE_DEBOUNCE_MS } from './constants';
+
+import type { SongInfo, SongInfoCallback } from '@/providers/song-info';
+
+// Mismo valor que SongInfoEvent.TimeChanged; importarlo arrastraría Electron.
+const TIME_CHANGED = 'peard:time-changed';
+const SETUP_TIME_LISTENER = 'peard:setup-time-changed-listener';
+
+export interface PresenceService {
+  songSource?: () => SongInfo | null;
+  connect(showErrorDialog: boolean): void;
+  isConnected(): boolean;
+  updateActivity(songInfo: SongInfo): void;
+  cleanup(): void;
+}
+
+export interface PresenceDeps {
+  service: PresenceService;
+  enabled: boolean;
+  showErrorDialog: boolean;
+  songs: {
+    register(callback: SongInfoCallback): void;
+    unregister(callback: SongInfoCallback): void;
+    current(): SongInfo | null;
+  };
+  app: {
+    on(event: 'before-quit', listener: () => void): void;
+    off(event: 'before-quit', listener: () => void): void;
+  };
+  ipc: {
+    on(channel: string, listener: () => void): void;
+    send(channel: string): void;
+  };
+}
+
+/**
+ * Arranque y parada de la presencia de Discord. Funciona igual al abrir la app
+ * que al activar el plugin con la ventana ya mostrada, y se puede repetir sin
+ * acumular callbacks ni listeners.
+ */
+export const createPresenceLifecycle = () => {
+  let teardown: (() => void) | undefined;
+  // El IPC de los plugins no permite quitar listeners: se registra una vez.
+  let ipcRegistered = false;
+  let send: PresenceDeps['ipc']['send'] = () => {};
+
+  const stop = () => {
+    teardown?.();
+    teardown = undefined;
+  };
+
+  const start = (deps: PresenceDeps) => {
+    stop();
+    send = deps.ipc.send;
+    if (!ipcRegistered) {
+      ipcRegistered = true;
+      deps.ipc.on('peard:player-api-loaded', () => send(SETUP_TIME_LISTENER));
+    }
+
+    const { service, songs, app } = deps;
+    let lastTimeUpdateSent = 0;
+    const onSong: SongInfoCallback = (songInfo, event) => {
+      if (!service.isConnected()) return;
+
+      const now = Date.now();
+      if (
+        (event as string) !== TIME_CHANGED ||
+        now - lastTimeUpdateSent > TIME_UPDATE_DEBOUNCE_MS
+      ) {
+        service.updateActivity(songInfo);
+        lastTimeUpdateSent = now;
+      }
+    };
+    const onQuit = () => service.cleanup();
+
+    app.on('before-quit', onQuit);
+    teardown = () => {
+      songs.unregister(onSong);
+      app.off('before-quit', onQuit);
+      service.cleanup();
+    };
+
+    if (!deps.enabled) return;
+
+    service.songSource = songs.current;
+    songs.register(onSong);
+    service.connect(deps.showErrorDialog);
+    // Con una canción en curso el reproductor ya cargó y no volverá a avisar.
+    if (songs.current()) send(SETUP_TIME_LISTENER);
+  };
+
+  return { start, stop };
+};

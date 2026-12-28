@@ -15,6 +15,11 @@ const songUrlSaver = createDebouncedUrlSaver({
 /** Persists the last song URL immediately, used when the app is quitting. */
 export const flushSongUrl = () => songUrlSaver.flush();
 
+let currentSongInfo: SongInfo | null = null;
+
+/** La última canción recibida del reproductor, o null si aún no hubo ninguna. */
+export const getCurrentSongInfo = () => currentSongInfo;
+
 export enum MediaType {
   /**
    * Audio uploaded by the original artist
@@ -228,6 +233,7 @@ const registerProvider = (win: BrowserWindow) => {
     const tempSongInfo = await dataMutex.runExclusive<SongInfo | null>(
       async () => {
         songInfo = await handleData(data, win);
+        currentSongInfo = songInfo;
         return songInfo;
       },
     );
