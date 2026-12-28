@@ -16,12 +16,14 @@ export function watchLateReload(
   trackId: string,
   getTrackId: () => string | null,
   now: () => number = () => performance.now(),
+  initialSeekTarget: number | null = null,
 ) {
   let position = video.currentTime;
   let sampledAt = now();
   let wasPaused = video.paused;
   let pending = false;
   let externalSeek = false;
+  let reloadTarget = initialSeekTarget;
   let done = false;
   let fallback: ReturnType<typeof setTimeout> | undefined;
   const cleanup = () => {
@@ -53,6 +55,7 @@ export function watchLateReload(
       if (externalSeek) {
         externalSeek = false;
         position = video.currentTime;
+        reloadTarget = video.currentTime;
         sampledAt = now();
         wasPaused = video.paused;
       }
@@ -61,13 +64,24 @@ export function watchLateReload(
     if (getTrackId() !== trackId) return cleanup();
     const expected =
       position + (wasPaused ? 0 : Math.max(0, now() - sampledAt) / 1000);
+    const returnedToOldSeek =
+      reloadTarget !== null && Math.abs(video.currentTime - reloadTarget) <= 0.35;
     cleanup();
-    if (Number.isFinite(expected) && video.currentTime < expected - 0.25) {
+    if (returnedToOldSeek && Number.isFinite(expected) && video.currentTime < expected - 0.25) {
       video.currentTime = expected;
     }
   };
   const loaded = () => {
-    if (pending && !fallback) fallback = setTimeout(restore, 250);
+    if (pending && !fallback) {
+      fallback = setTimeout(() => {
+        fallback = undefined;
+        if (
+          !video.seeking &&
+          reloadTarget !== null &&
+          Math.abs(video.currentTime - reloadTarget) <= 0.35
+        ) restore();
+      }, 250);
+    }
   };
   const seeking = () => {
     if (!pending) externalSeek = true;

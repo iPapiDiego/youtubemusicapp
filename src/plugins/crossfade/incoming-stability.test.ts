@@ -66,7 +66,7 @@ test('a late reload restores the expected position once and respects cancellatio
     seeking = false;
   }
   const video = new Video();
-  const cancel = watchLateReload(video as unknown as HTMLVideoElement, 'next', () => id, () => now);
+  const cancel = watchLateReload(video as unknown as HTMLVideoElement, 'next', () => id, () => now, 0.45);
   now = 500;
   video.currentTime = 5.5;
   video.dispatchEvent(new Event('timeupdate'));
@@ -113,13 +113,13 @@ test('a normal external seek updates the position protected against a later relo
   let now = 0;
   class Video extends EventTarget { currentTime = 1; paused = false; seeking = false; }
   const video = new Video();
-  const cancel = watchLateReload(video as unknown as HTMLVideoElement, 'next', () => 'next', () => now);
+  const cancel = watchLateReload(video as unknown as HTMLVideoElement, 'next', () => 'next', () => now, 1);
   video.dispatchEvent(new Event('seeking'));
   video.currentTime = 27.9;
   video.dispatchEvent(new Event('seeked'));
   now = 1000;
   video.dispatchEvent(new Event('emptied'));
-  video.currentTime = 1;
+  video.currentTime = 27.9;
   video.dispatchEvent(new Event('seeked'));
   expect(video.currentTime).toBeCloseTo(28.9, 4);
   cancel();
@@ -133,5 +133,38 @@ test('a reload does not undo a forward seek that already reached a later positio
   video.currentTime = 30;
   video.dispatchEvent(new Event('seeked'));
   expect(video.currentTime).toBe(30);
+  cancel();
+});
+
+test('a different backward seek during reload is not mistaken for the old alignment', () => {
+  class Video extends EventTarget { currentTime = 10; paused = false; seeking = false; }
+  const video = new Video();
+  const cancel = watchLateReload(video as unknown as HTMLVideoElement, 'next', () => 'next', () => 1000, 8);
+  video.dispatchEvent(new Event('emptied'));
+  video.currentTime = 3;
+  video.dispatchEvent(new Event('seeked'));
+  expect(video.currentTime).toBe(3);
+  cancel();
+});
+
+test('a seek to the beginning is not overwritten when the previous target was elsewhere', () => {
+  class Video extends EventTarget { currentTime = 10; paused = false; seeking = false; }
+  const video = new Video();
+  const cancel = watchLateReload(video as unknown as HTMLVideoElement, 'next', () => 'next', () => 1000, 8);
+  video.dispatchEvent(new Event('emptied'));
+  video.currentTime = 0;
+  video.dispatchEvent(new Event('seeked'));
+  expect(video.currentTime).toBe(0);
+  cancel();
+});
+
+test('a reload that returns to the previous alignment is corrected', () => {
+  class Video extends EventTarget { currentTime = 10; paused = false; seeking = false; }
+  const video = new Video();
+  const cancel = watchLateReload(video as unknown as HTMLVideoElement, 'next', () => 'next', () => 1000, 8);
+  video.dispatchEvent(new Event('emptied'));
+  video.currentTime = 8;
+  video.dispatchEvent(new Event('seeked'));
+  expect(video.currentTime).toBe(10);
   cancel();
 });

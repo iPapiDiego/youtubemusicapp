@@ -397,6 +397,7 @@ export class Type2Engine {
   private pausedSince = 0;
   private realignAfter = 0;
   private lastIncomingPosition: number | null = null;
+  private lastAlignmentTarget: number | null = null;
   private observedVideo: HTMLVideoElement | null = null;
   private lastReloadAt: number | null = null;
   private reloadRecovery: (() => void) | null = null;
@@ -714,6 +715,7 @@ export class Type2Engine {
     this.pausedSince = 0;
     this.realignAfter = 0;
     this.lastIncomingPosition = null;
+    this.lastAlignmentTarget = null;
     this.lastReloadAt = null;
     this.cancelReloadRecovery();
     this.watchIncomingVideo(opts.video);
@@ -962,6 +964,7 @@ export class Type2Engine {
   }
 
   private seekPlayerTo(video: HTMLVideoElement, target: number) {
+    this.lastAlignmentTarget = target;
     this.log.debug(
       `[Type2] Aligning player to the copy: seek to ${target.toFixed(3)}s.`,
     );
@@ -999,6 +1002,8 @@ export class Type2Engine {
         player,
         opts.expectedNextId,
         opts.getCurrentVideoId,
+        undefined,
+        this.lastAlignmentTarget,
       );
     }
     const level = this.copyLevel();
