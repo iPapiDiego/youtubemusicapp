@@ -3,9 +3,7 @@ import { dialog, type BrowserWindow } from 'electron';
 import { Howl } from 'howler';
 import {
   Innertube,
-  Platform,
   UniversalCache,
-  type Types,
   type YT,
   type YTMusic,
 } from '\u0079\u006f\u0075\u0074\u0075\u0062\u0065i.js';
@@ -16,6 +14,7 @@ import {
 } from '@/config';
 import { t } from '@/i18n';
 import { getNetFetchAsFetch } from '@/plugins/utils/main';
+import { installDecipherEval } from '@/plugins/utils/main/decipher-window';
 import promptOptions from '@/providers/prompt-options';
 import { createPlugin } from '@/utils';
 
@@ -50,30 +49,6 @@ const DOWNLOAD_TIMEOUT_MS = 60_000;
 // overlap masks the residual handoff offset (seek-completion latency, clock
 // skew, encode offset) instead of exposing it as an audible gap/repeat.
 const HANDOFF_CROSSFADE_MS = 300;
-
-const setupPlatformShimEval = () => {
-  if (!Platform.shim.eval) {
-    Platform.shim.eval = (
-      data: Types.BuildScriptResult,
-      env: Record<string, Types.VMPrimative>,
-    ) => {
-      const properties = [];
-
-      if (env.n) {
-        properties.push(`n: exportedVars.nFunction("${env.n}")`);
-      }
-
-      if (env.sig) {
-        properties.push(`sig: exportedVars.sigFunction("${env.sig}")`);
-      }
-
-      const code = `${data.output}\nreturn { ${properties.join(', ')} }`;
-
-      // oxlint-disable-next-line typescript/no-unsafe-return,typescript/no-implied-eval,typescript/no-unsafe-call
-      return new Function(code)();
-    };
-  }
-};
 
 const getCookieFromWindow = async (win?: BrowserWindow) => {
   if (!win) return undefined;
@@ -347,7 +322,7 @@ export default createPlugin<
 
   backend: {
     start({ getConfig, ipc, window }) {
-      setupPlatformShimEval();
+      installDecipherEval(window);
 
       let sessionAuthenticated = false;
       let warnedAboutPoTokenOff = false;
@@ -380,7 +355,7 @@ export default createPlugin<
       const getMinter = (): Promise<PoTokenMinter | null> => {
         if (!minterPromise) {
           minterPromise = import('./po-token')
-            .then(({ createPoTokenMinter }) => createPoTokenMinter(window))
+            .then(({ acquirePoTokenMinter }) => acquirePoTokenMinter(window))
             .catch((error) => {
               console.warn(
                 '[Crossfade Backend] PoToken minter unavailable:',

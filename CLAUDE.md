@@ -19,6 +19,7 @@
 - Submódulos: `extensions-src/shaders-glassy` (fondo Kawarp) y `extensions-src/better-lyrics-glassy-dev` (letras); se compilan a `extensions/bls` y `extensions/bl-dev`.
 - `extensions/nt` (NonStop) es local y no se versiona: está ignorado en `.gitignore` y no se añade al repo.
 - Señal única de ventana oculta: `src/providers/main-window-visibility.ts` → `data-video-surface-detached` en `<html>`. Toda pausa por «oculto» cuelga de ahí. El `<video>` lleva el audio: nunca se pausa, mutea ni vacía.
+- Código remoto de YouTube (n y sig): nunca en el proceso principal; corre en la ventana aislada de `src/plugins/utils/main/decipher-window.ts` (sandbox, sin red, sesión en memoria, único sitio de `Platform.shim.eval`) y el PoToken en la ventana compartida de `src/plugins/crossfade/po-token.ts`.
 - Seguridad: navegación, IPC y permisos pasan por `src/security/` (`policy.ts`, `main-ipc.ts`, `renderer-bridge.ts`). Canales nuevos del renderer se añaden a la allowlist.
 - API local (`src/plugins/api-server`, apagada por defecto): `createOriginGuard` va antes que toda ruta, también `/ws`, `/doc` y `/swagger`; solo admite peticiones sin `Origin`, de este equipo, del mismo `Host` o listadas en `allowedOrigins` (solo en el archivo de configuración), y en loopback exige `Host` de loopback. Autorizar un cliente nuevo abre un único aviso a la vez, con 30 s de espera tras denegar.
 - Nunca leer ni pasar `.env`, claves, tokens ni el perfil real de Diego. Pruebas con Electron: perfil temporal, sin login, sin `--no-sandbox`/`--disable-gpu`/`--disable-web-security`.

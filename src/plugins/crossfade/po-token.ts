@@ -111,7 +111,7 @@ const withTimeout = async <T>(
   }
 };
 
-export const createPoTokenMinter = (parent: BrowserWindow): PoTokenMinter => {
+const createPoTokenMinter = (parent: BrowserWindow): PoTokenMinter => {
   let windowPromise: Promise<BrowserWindow | null> | null = null;
 
   const createWindow = async (): Promise<BrowserWindow | null> => {
@@ -132,6 +132,12 @@ export const createPoTokenMinter = (parent: BrowserWindow): PoTokenMinter => {
           sandbox: true,
         },
       });
+
+      // Se cierra con la ventana principal: viva, la app no terminaría en Linux.
+      const owned = hidden;
+      const close = () => owned.destroy();
+      parent.once('closed', close);
+      owned.once('closed', () => parent.removeListener('closed', close));
 
       await withTimeout(
         hidden.loadURL(MINTER_URL),
@@ -196,10 +202,43 @@ export const createPoTokenMinter = (parent: BrowserWindow): PoTokenMinter => {
   };
 
   const dispose = async (): Promise<void> => {
-    const hidden = windowPromise ? await windowPromise : null;
+    const pending = windowPromise;
     windowPromise = null;
+    const hidden = await pending;
     if (hidden && !hidden.isDestroyed()) hidden.destroy();
   };
 
   return { mint, reset, dispose };
+};
+
+let shared: {
+  parent: BrowserWindow;
+  minter: PoTokenMinter;
+  users: number;
+} | null = null;
+
+/**
+ * Acuñador compartido por crossfade y el descargador: cada uno suelta el suyo
+ * con `dispose` y la ventana oculta se cierra cuando no queda nadie.
+ */
+export const acquirePoTokenMinter = (parent: BrowserWindow): PoTokenMinter => {
+  if (shared?.parent !== parent) {
+    shared = { parent, minter: createPoTokenMinter(parent), users: 0 };
+  }
+  const entry = shared;
+  entry.users++;
+  let released = false;
+
+  return {
+    mint: (identifier) =>
+      released ? Promise.resolve(null) : entry.minter.mint(identifier),
+    reset: () => entry.minter.reset(),
+    dispose: async () => {
+      if (released) return;
+      released = true;
+      if (--entry.users > 0) return;
+      if (shared === entry) shared = null;
+      await entry.minter.dispose();
+    },
+  };
 };

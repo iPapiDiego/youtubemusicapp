@@ -3,9 +3,6 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { Mutex } from 'async-mutex';
-import { BotGuardClient, getChallenge } from 'bgutils-js/botguard';
-import { buildURL, getHeaders } from 'bgutils-js/utils';
-import { WebPoMinter } from 'bgutils-js/webpo';
 import {
   app,
   type BrowserWindow,
@@ -22,7 +19,6 @@ import {
   UniversalCache,
   Utils,
   YTNodes,
-  Platform,
   type YT,
   type YTMusic,
   type Types,
@@ -30,6 +26,7 @@ import {
 
 import { t } from '@/i18n';
 import { getNetFetchAsFetch } from '@/plugins/utils/main';
+import { installDecipherEval } from '@/plugins/utils/main/decipher-window';
 import {
   registerCallback,
   cleanupName,
@@ -58,12 +55,6 @@ import {
 import type { DownloaderPluginConfig } from '../index';
 import type { BackendContext } from '@/types/contexts';
 import type { GetPlayerResponse } from '@/types/get-player-response';
-import type {
-  FetchFunction,
-  IBotguardClientSideBgChallenge,
-  IntegrityTokenData,
-  WebPoSignalOutput,
-} from 'bgutils-js/shared-types';
 
 type CustomSongInfo = SongInfo & { trackId?: string };
 
@@ -76,73 +67,8 @@ const ffmpeg = lazyVar.lazy(async () =>
 );
 const ffmpegMutex = new Mutex();
 
-Platform.shim.eval = (
-  data: Types.BuildScriptResult,
-  env: Record<string, Types.VMPrimative>,
-) => {
-  const properties = [];
-
-  if (env.n) {
-    properties.push(`n: exportedVars.nFunction("${env.n}")`);
-  }
-
-  if (env.sig) {
-    properties.push(`sig: exportedVars.sigFunction("${env.sig}")`);
-  }
-
-  const code = `${data.output}\nreturn { ${properties.join(', ')} }`;
-
-  // oxlint-disable-next-line typescript/no-unsafe-return,typescript/no-implied-eval,typescript/no-unsafe-call
-  return new Function(code)();
-};
-
 let win: BrowserWindow;
 let playingUrl: string;
-
-const generatePoToken = async (
-  fetchFunction: FetchFunction,
-  requestKey: string,
-  identifier: string,
-  { program, globalName }: IBotguardClientSideBgChallenge,
-) => {
-  const botguard = await BotGuardClient.create({
-    program,
-    globalName,
-    globalObject: globalThis,
-  });
-
-  const webPoSignalOutput: WebPoSignalOutput = [];
-  const botguardResponse = await botguard.snapshot({ webPoSignalOutput });
-
-  const integrityTokenResponse = await fetchFunction(buildURL('GenerateIT'), {
-    method: 'POST',
-    headers: getHeaders(),
-    body: JSON.stringify([requestKey, botguardResponse]),
-  });
-  const [
-    integrityToken,
-    estimatedTtlSecs,
-    mintRefreshThreshold,
-    websafeFallbackToken,
-  ] = (await integrityTokenResponse.json()) as [
-    IntegrityTokenData['integrityToken'],
-    IntegrityTokenData['estimatedTtlSecs'],
-    IntegrityTokenData['mintRefreshThreshold'],
-    IntegrityTokenData['websafeFallbackToken'],
-  ];
-
-  const webPoMinter = await WebPoMinter.create(
-    {
-      integrityToken,
-      estimatedTtlSecs,
-      mintRefreshThreshold,
-      websafeFallbackToken,
-    },
-    webPoSignalOutput,
-  );
-
-  return webPoMinter.mintAsWebsafeString(identifier);
-};
 
 const isPremium = async () => {
   // If signed out, it is understood as non-premium
@@ -215,6 +141,28 @@ const signalFetch = (signal: AbortSignal): typeof fetch => {
     });
 };
 
+/** PoToken de sesión, acuñado en la ventana oculta; sin él se descarga igual. */
+const mintSessionPoToken = async (identifier: string, signal: AbortSignal) => {
+  if (signal.aborted) return null;
+  try {
+    const { acquirePoTokenMinter } =
+      await import('@/plugins/crossfade/po-token');
+    const minter = acquirePoTokenMinter(win);
+    const aborted = new Promise<null>((resolve) =>
+      signal.addEventListener('abort', () => resolve(null), { once: true }),
+    );
+    try {
+      return await Promise.race([minter.mint(identifier), aborted]);
+    } finally {
+      // No se espera: cerrar la ventana no debe retrasar la sesión.
+      minter.dispose().catch(() => undefined);
+    }
+  } catch (error) {
+    console.warn('[Downloader] No PoToken for this session:', error);
+    return null;
+  }
+};
+
 const prepareSession = async (signal: AbortSignal) => {
   const fetchFunction = signalFetch(signal);
   const session = await Innertube.create({
@@ -224,56 +172,10 @@ const prepareSession = async (signal: AbortSignal) => {
     fetch: fetchFunction,
   });
 
-  const requestKey = 'O43z0dpjhgX20SCx4KAo';
   const visitorData = session.session.context.client.visitorData;
-
   if (visitorData) {
-    const cleanUp = (context: Partial<typeof globalThis>) => {
-      delete context.window;
-      delete context.document;
-    };
-
-    try {
-      const [width, height] = win.getSize();
-      // emulate jsdom using linkedom
-      const window = new (await import('happy-dom')).Window({
-        width,
-        height,
-        console,
-        settings: { enableIframePageLoading: true },
-      });
-      const document = window.document;
-
-      Object.assign(globalThis, {
-        window,
-        document,
-      });
-
-      const bgChallenge = await getChallenge({ requestKey, fetchFunction });
-      const interpreterJavascript =
-        bgChallenge.interpreterJavascript
-          ?.privateDoNotAccessOrElseSafeScriptWrappedValue;
-
-      if (interpreterJavascript) {
-        // This is a workaround to run the interpreterJavascript code
-        // Maybe there is a better way to do this (e.g. https://github.com/Siubaak/sval ?)
-        // oxlint-disable-next-line typescript/no-implied-eval,typescript/no-unsafe-call
-        new Function(interpreterJavascript)();
-
-        session.session.po_token = await generatePoToken(
-          fetchFunction,
-          requestKey,
-          visitorData,
-          bgChallenge,
-        ).finally(() => {
-          cleanUp(globalThis);
-        });
-      } else {
-        cleanUp(globalThis);
-      }
-    } catch {
-      cleanUp(globalThis);
-    }
+    const poToken = await mintSessionPoToken(visitorData, signal);
+    if (poToken) session.session.po_token = poToken;
   }
 
   return session;
@@ -290,6 +192,7 @@ export const onMainLoad = async ({
   ipc,
 }: BackendContext<DownloaderPluginConfig>) => {
   win = _win;
+  installDecipherEval(win);
   config = await getConfig();
 
   ipc.handle('download-song', (url: string) => downloadSong(url));
