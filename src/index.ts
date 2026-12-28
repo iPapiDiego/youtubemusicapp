@@ -47,6 +47,7 @@ import musicPlayerCss from '@/music-player.css?inline';
 import { defaultAuthProxyConfig } from '@/plugins/auth-proxy-adapter/config';
 import { fileExists, injectCSS, injectCSSAsFile } from '@/plugins/utils/main';
 import { restart, setupAppControls } from '@/providers/app-controls';
+import { shouldShowLoadError } from '@/providers/load-error';
 import { setupLyricsPreconnect } from '@/providers/lyrics-preconnect';
 import {
   hideMainWindow,
@@ -849,12 +850,7 @@ app.on('browser-window-created', (_event, win) => {
         console.log(log);
       }
 
-      if (
-        errorCode !== -3 &&
-        // Workaround for #2435
-        !URL.parse(validatedURL)?.hostname?.includes('doubleclick.net')
-      ) {
-        // -3 is a false positive
+      if (shouldShowLoadError(errorCode, validatedURL, isMainFrame)) {
         win.webContents.send('log', log);
         win.webContents.loadFile(ErrorHtmlAsset);
       }
