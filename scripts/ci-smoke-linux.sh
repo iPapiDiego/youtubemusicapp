@@ -207,7 +207,7 @@ list=$(rpm -qlp "$rpm")
 grep -qx "/opt/YouTube Music/$BIN_NAME" <<<"$list" || fail 'rpm: falta el binario'
 entry=$(grep '^/usr/share/applications/.*\.desktop$' <<<"$list") || fail 'rpm: falta la entrada .desktop'
 mkdir "$WORK/rpm"
-bsdtar -xf "$rpm" -C "$WORK/rpm"
+rpm2cpio "$rpm" | (cd "$WORK/rpm" && cpio -idm --quiet)
 [ -x "$WORK/rpm/opt/YouTube Music/$BIN_NAME" ] || fail 'rpm: el binario no es ejecutable'
 check_desktop "$WORK/rpm$entry" rpm
 echo 'OK rpm: binario y .desktop con MimeType'

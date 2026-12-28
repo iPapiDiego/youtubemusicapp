@@ -48,7 +48,7 @@ jobs:
         run: |
           sudo apt-get update
           # La AppImage usa el runtime FUSE 2; xvfb es para la prueba de humo.
-          sudo apt-get install -y rpm libarchive-tools libfuse2t64 xvfb
+          sudo apt-get install -y rpm rpm2cpio cpio libarchive-tools libfuse2t64 xvfb
 
       - name: Typecheck
         run: pnpm typecheck
