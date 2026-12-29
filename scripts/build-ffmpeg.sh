@@ -9,10 +9,8 @@ set -euo pipefail
 
 FFMPEG_VERSION=9.1
 FFMPEG_URL="https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz"
-# PENDIENTE: poner el sha256 de las fuentes tras comprobar su firma (.asc).
-# Candidato según la fórmula de Homebrew, sin verificar contra una descarga:
-# 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
-FFMPEG_SHA256=''
+# Firma .asc comprobada con la clave FCF986EA15E6E293A5644F10B4322F04D67658D8.
+FFMPEG_SHA256='1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433'
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT="$ROOT/vendor/ffmpeg"
