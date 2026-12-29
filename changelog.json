@@ -1,8 +1,50 @@
 {
   "$schema": "./changelog.schema.json",
   "schemaVersion": 1,
-  "updatedAt": "2026-12-22",
+  "updatedAt": "2026-12-29",
   "entries": [
+    {
+      "version": "4.8.0",
+      "tag": "release",
+      "intro": "Las listas se actualizan solas, Crossfade ya no repite ni corta canciones y la app es más segura.",
+      "sections": [
+        {
+          "title": "✨ Novedades",
+          "items": [
+            "Los enlaces youtubemusic:// controlan la app en macOS y en Linux.",
+            "Interfaz en español completa."
+          ]
+        },
+        {
+          "title": "🐛 Correcciones",
+          "items": [
+            "Las listas de reproducción se actualizan solas cuando hay canciones nuevas, sin tener que recargar.",
+            "Crossfade ya no repite un trozo de la canción siguiente ni corta el final. Si no se puede mezclar, la canción suena entera.",
+            "Con Crossfade, SponsorBlock ya no salta el final de la canción.",
+            "Discord muestra la canción al activar el plugin, sin reiniciar.",
+            "Un fallo en un elemento secundario de la página ya no lleva a la pantalla de error.",
+            "En macOS, los lectores de pantalla como VoiceOver ya pueden acceder a la app."
+          ]
+        },
+        {
+          "title": "🔒 Seguridad",
+          "items": [
+            "El código que envía YouTube se ejecuta aislado, sin acceso al equipo.",
+            "La API local rechaza las páginas web no autorizadas y limita los avisos de permiso.",
+            "El instalador de Linux comprueba la integridad de cada descarga.",
+            "El usuario y la contraseña del proxy ya no se escriben en el registro.",
+            "Electron y otras dependencias actualizadas."
+          ]
+        },
+        {
+          "title": "📜 Otros cambios",
+          "items": [
+            "Se ha quitado el plugin Descargador: la app es para escuchar en streaming.",
+            "La app ocupa menos espacio."
+          ]
+        }
+      ]
+    },
     {
       "version": "4.7.1",
       "tag": "release",
