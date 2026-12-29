@@ -5,7 +5,8 @@ import path from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
-import { load, tempDir } from './test-fixtures';
+import { silentApe } from './formats-fixtures';
+import { load, m4a, put, tempDir } from './test-fixtures';
 import type { LibraryModule } from './types';
 
 test('F1 y F6: escanea formatos adicionales sin modificar originales', async () => {
@@ -36,4 +37,34 @@ test('F1 y F6: escanea formatos adicionales sin modificar originales', async () 
   );
   expect(index.entries.every((entry) => entry.available)).toBe(true);
   expect(await snapshot()).toEqual(before);
+});
+
+test('F1: el formato sale del contenido (APE, AAC frente a ALAC)', async () => {
+  const root = await tempDir();
+  await put(root, 'a.ape', silentApe(2));
+  await put(root, 'aac.m4a', m4a());
+  const index = await (await load<LibraryModule>('library')).scanFolders([root]);
+  expect(
+    index.entries.map((e) => `${e.relativePath}:${e.format}:${e.available}`).sort(),
+  ).toEqual(['a.ape:ape:true', 'aac.m4a:m4a:true']);
+  expect(index.entries.find((e) => e.format === 'ape')?.duration).toBeCloseTo(2);
+});
+
+test('F1: ALAC y WMA con otra extensión se reconocen', async () => {
+  const ffmpeg = process.env.LOCAL_MUSIC_TEST_FFMPEG;
+  test.skip(!ffmpeg, 'Definir LOCAL_MUSIC_TEST_FFMPEG para generar muestras locales');
+  const root = await tempDir();
+  for (const [name, codec, container] of [
+    ['alac.m4a', 'alac', 'ipod'],
+    ['wma.mp3', 'wmav2', 'asf'],
+  ])
+    execFileSync(ffmpeg!, [
+      ...['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i'],
+      ...['sine=frequency=440:duration=1', '-c:a', codec, '-f', container],
+      path.join(root, name),
+    ]);
+  const index = await (await load<LibraryModule>('library')).scanFolders([root]);
+  expect(
+    index.entries.map((e) => `${e.relativePath}:${e.format}`).sort(),
+  ).toEqual(['alac.m4a:alac', 'wma.mp3:wma']);
 });
