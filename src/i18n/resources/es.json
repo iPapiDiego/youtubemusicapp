@@ -783,7 +783,8 @@
         "pause-list": "Pausar {{name}}",
         "subfolder-note": "Esta lista es una subcarpeta de «{{name}}» y no se quita sola: al quitar «{{name}}» se quitan todas sus listas. No se borra ningún archivo.",
         "remove-folder": "Quitar «{{name}}» de la lista",
-        "remove-note-all": "Quitar esta carpeta saca también las listas de sus subcarpetas. No borra ningún archivo."
+        "remove-note-all": "Quitar esta carpeta saca también las listas de sus subcarpetas. No borra ningún archivo.",
+        "already-inside": "Esa carpeta ya está dentro de «{{name}}»."
       }
     },
     "page-cache": {

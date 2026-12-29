@@ -626,6 +626,10 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-player {
     font-size: 16px;
     line-height: 19.2px;
   }
+  /* En el margen de arriba, sin tocar la carátula. */
+  .lm-back {
+    top: 8px;
+  }
   .lm-art {
     width: 245px;
     height: 245px;

@@ -14,6 +14,7 @@ import { Worker } from 'node:worker_threads';
 import { decodeTrack } from './entities';
 import { loadIndex, saveIndex } from './index-store';
 import { buildLists, listId, listSegment } from './lists';
+import { moveEntries, pathInside } from './nesting';
 
 import type {
   LibraryIndex,
@@ -217,6 +218,8 @@ export class LocalMusicService {
     this.ensureTimer();
     const initialize = async () => {
       await this.checkAvailability(false);
+      // Lo guardado puede traer carpetas unas dentro de otras.
+      await this.mutate(() => this.mergeNested());
       if (this.stopped) return;
       const unavailable = new Set(
         this.roots.filter((root) => !root.available).map((root) => root.path),
@@ -255,7 +258,18 @@ export class LocalMusicService {
       const folder = await realpath(chosen);
       if (!(await stat(folder)).isDirectory()) throw new Error('Unavailable');
       if (this.stopped) return this.snapshot();
-      if (!this.roots.some((root) => root.path === folder)) {
+      let known = false;
+      for (const root of this.roots) {
+        const inside = await pathInside(root.path, folder);
+        if (inside === null) continue;
+        if (inside)
+          return {
+            ...this.snapshot(),
+            inside: path.basename(root.path) || 'Música',
+          };
+        known = true;
+      }
+      if (!known) {
         this.roots.push({
           id: randomBytes(18).toString('base64url'),
           path: folder,
@@ -268,6 +282,7 @@ export class LocalMusicService {
           throw new Error('Unavailable');
         }
       }
+      await this.mergeNested();
       if (this.stopped) return this.snapshot();
       this.ensureTimer();
       this.rescan();
@@ -275,6 +290,46 @@ export class LocalMusicService {
     } finally {
       this.choosing = false;
     }
+  }
+  /**
+   * La carpeta de fuera absorbe a las de dentro. Primero se guarda el índice:
+   * si algo falla después, al arrancar se vuelve a absorber con los mismos ids.
+   */
+  private async mergeNested(): Promise<boolean> {
+    let merged = false;
+    for (const child of [...this.roots]) {
+      for (const parent of this.roots) {
+        if (parent === child || !this.roots.includes(child)) continue;
+        // Una de dentro que falta con la de fuera presente no se toca: al
+        // releer la de fuera se perderían sus canciones.
+        if (parent.available && !child.available) continue;
+        const inside = await pathInside(parent.path, child.path);
+        if (inside === null) continue;
+        if (!merged) {
+          // Un escaneo en marcha devolvería las raíces de antes.
+          ++this.generation;
+          this.scanning = false;
+          await this.retireWorker();
+          merged = true;
+        }
+        this.index.entries = moveEntries(
+          this.index.entries,
+          child.path,
+          parent,
+          inside,
+        );
+        this.roots = this.roots.filter((root) => root !== child);
+      }
+    }
+    if (merged) {
+      try {
+        await this.saveCurrentIndex();
+        await this.saveRoots();
+      } catch {
+        this.scanFailed = true;
+      }
+    }
+    return merged;
   }
   private ensureTimer(): void {
     if (!this.timer && this.roots.length) {
@@ -509,7 +564,11 @@ export class LocalMusicService {
         );
         this.warning = this.availabilityWarning();
         this.publish();
-        if (rescan) this.rescan();
+        if (rescan) {
+          // Al volver un disco puede haber ya a quién absorber.
+          await this.mutate(() => this.mergeNested());
+          this.rescan();
+        }
       }
     } finally {
       this.checking = false;

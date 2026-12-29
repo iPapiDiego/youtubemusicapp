@@ -201,6 +201,8 @@ export interface LocalLibraryState {
   folders: LocalFolder[];
   scanning: boolean;
   warning: 'folder-unavailable' | 'folder-unreadable' | 'scan-failed' | null;
+  /** Solo en la respuesta de añadir: la carpeta ya estaba dentro de esta. */
+  inside?: string;
 }
 /** Una carpeta como lista de reproducción: etiquetas e ids, sin rutas. */
 export interface LocalList {

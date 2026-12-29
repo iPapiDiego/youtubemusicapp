@@ -783,7 +783,8 @@
         "pause-list": "Pause {{name}}",
         "subfolder-note": "This list is a subfolder of “{{name}}” and cannot be removed on its own: removing “{{name}}” removes all of its lists. No files are deleted.",
         "remove-folder": "Remove “{{name}}” from the list",
-        "remove-note-all": "Removing this folder also removes the lists of its subfolders. No files are deleted."
+        "remove-note-all": "Removing this folder also removes the lists of its subfolders. No files are deleted.",
+        "already-inside": "That folder is already inside “{{name}}”."
       }
     },
     "page-cache": {

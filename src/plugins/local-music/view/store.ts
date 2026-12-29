@@ -86,6 +86,18 @@ export const createViewStore = (
   let toastTimer = 0;
   let listing: Promise<LocalTrack[] | undefined> = Promise.resolve([]);
   let listsGeneration = 0;
+  // Al absorber una carpeta su lista cambia de id: la que suena se sigue por
+  // el nombre.
+  const followSource = (value: LocalList[]) => {
+    const current = source();
+    if (!current || current.id === ALL_SONGS) return;
+    if (value.some((item) => item.id === current.id)) return;
+    const [match, ...others] = value.filter(
+      (item) => item.name === current.name,
+    );
+    if (match && !others.length)
+      setSource({ id: match.id, name: current.name });
+  };
   const reloadLists = () => {
     const mine = ++listsGeneration;
     library
@@ -94,6 +106,7 @@ export const createViewStore = (
         if (disposed || mine !== listsGeneration) return;
         setLists(value);
         setListsLoaded(true);
+        followSource(value);
       })
       .catch(() => {
         if (!disposed && mine === listsGeneration) setFailed(true);
@@ -171,6 +184,8 @@ export const createViewStore = (
     action()
       .then((value) => {
         setState(value);
+        if (value.inside)
+          notify(text('already-inside', { name: value.inside }));
         forgetArt();
         later(0);
       })
