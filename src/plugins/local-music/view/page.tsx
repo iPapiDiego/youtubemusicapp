@@ -325,7 +325,12 @@ export const Page = (props: { store: ViewStore; onBack: () => void }) => {
                 class="lm-round lm-manage"
                 onClick={() => {
                   setManaging(!managing());
-                  if (managing()) scroller.scrollTop = 0;
+                  if (!managing()) return;
+                  scroller.scrollTop = 0;
+                  // En estrecho el panel queda debajo de la cabecera.
+                  scroller
+                    .querySelector('.lm-folders')
+                    ?.scrollIntoView({ block: 'nearest' });
                 }}
                 title={text('folders')}
                 type="button"
