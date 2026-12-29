@@ -1,9 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { constants } from 'node:fs';
-import { opendir, lstat, open, realpath } from 'node:fs/promises';
+import { opendir, lstat } from 'node:fs/promises';
 import path from 'node:path';
 
-import { parseStream } from 'music-metadata/node';
+import { parseAuthorizedFile } from './authorized-file';
 
 import type {
   IndexEntry,
@@ -64,11 +63,13 @@ export const scanFolders = async (
     const start = entries.length;
     const directories = [''];
     let failed = false;
-    let canonicalRoot: string;
     try {
-      canonicalRoot = await realpath(root);
+      const info = await lstat(root);
+      if (!info.isDirectory() || info.isSymbolicLink())
+        throw new Error('Unavailable');
     } catch {
-      canonicalRoot = '';
+      directories.length = 0;
+      failed = true;
     }
     while (directories.length && !options.signal?.aborted) {
       const relativeDir = directories.pop()!;
@@ -93,6 +94,7 @@ export const scanFolders = async (
             const prior = old.get(`${root}\0${relativePath}`);
             if (
               prior &&
+              prior.available &&
               info.size === prior.size &&
               info.mtimeMs === prior.mtimeMs
             ) {
@@ -106,44 +108,26 @@ export const scanFolders = async (
             let available = info.size > 0;
             if (available) {
               try {
-                const real = await realpath(file);
-                const relative = path.relative(canonicalRoot, real);
-                if (
-                  !canonicalRoot ||
-                  relative === '..' ||
-                  relative.startsWith(`..${path.sep}`) ||
-                  path.isAbsolute(relative)
-                )
-                  throw new Error('Outside library');
-                const handle = await open(
-                  file,
-                  constants.O_RDONLY | constants.O_NOFOLLOW,
+                const metadata = await parseAuthorizedFile(
+                  { path: file, root },
+                  {
+                    skipCovers: true,
+                    maxMemoryAllocation: 4 * 1024 * 1024,
+                    // Ogg guarda la duración en la última página; con acceso
+                    // aleatorio se busca al final sin leer el audio.
+                    duration: format === 'ogg' || format === 'opus',
+                  },
                 );
-                try {
-                  const opened = await handle.stat();
-                  if (
-                    !opened.isFile() ||
-                    opened.dev !== info.dev ||
-                    opened.ino !== info.ino
-                  )
-                    throw new Error('File changed');
-                  const stream = handle.createReadStream({ autoClose: false });
-                  try {
-                    const metadata = await parseStream(
-                      stream,
-                      { path: file, size: opened.size },
-                      { skipCovers: true },
-                    );
-                    title = metadata.common.title || title;
-                    artist = metadata.common.artist || '';
-                    album = metadata.common.album || '';
-                    duration = metadata.format.duration ?? 0;
-                  } finally {
-                    stream.destroy();
-                  }
-                } finally {
-                  await handle.close();
-                }
+                title = (metadata.common.title || title).slice(0, 1024);
+                artist = (metadata.common.artist || '').slice(0, 1024);
+                album = (metadata.common.album || '').slice(0, 1024);
+                const seconds = metadata.format.duration;
+                duration =
+                  typeof seconds === 'number' &&
+                  Number.isFinite(seconds) &&
+                  seconds >= 0
+                    ? seconds
+                    : 0;
               } catch {
                 available = false;
               }

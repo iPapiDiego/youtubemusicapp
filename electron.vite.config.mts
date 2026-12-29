@@ -28,7 +28,11 @@ const resolveAlias = {
 export default defineConfig(({ mode }) => {
   const isDev = mode === 'development';
 
-  const mainAndPreloadExcludes = ['electron', 'custom-electron-prompt', ...builtinModules];
+  const mainAndPreloadExcludes = [
+    'electron',
+    'custom-electron-prompt',
+    ...builtinModules,
+  ];
   const mainConfig: MainViteConfig = {
     plugins: [
       pluginLoader('backend'),
@@ -44,13 +48,19 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       lib: {
-        entry: 'src/index.ts',
+        entry: {
+          'index': 'src/index.ts',
+          'local-music-scanner': 'src/plugins/local-music/scanner-worker.ts',
+        },
         formats: ['es'],
       },
       outDir: 'dist/main',
       rolldownOptions: {
         external: mainAndPreloadExcludes,
-        input: './src/index.ts',
+        input: {
+          'index': './src/index.ts',
+          'local-music-scanner': './src/plugins/local-music/scanner-worker.ts',
+        },
         output: {
           comments: {
             jsdoc: true,

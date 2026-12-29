@@ -4,6 +4,14 @@ import {
   FULLSCREEN_WINDOW_OPEN,
 } from '../fullscreen-lyrics-window/channels';
 import {
+  LOCAL_CHOOSE,
+  LOCAL_REMOVE,
+  LOCAL_SCAN,
+  LOCAL_PAGE,
+  LOCAL_STATE,
+  LOCAL_CHANGED,
+} from '../plugins/local-music/channels';
+import {
   VIDEO_SURFACE_AUXILIARY_STATE,
   VIDEO_SURFACE_COMMIT_KICK,
   VIDEO_SURFACE_HOST_HIDDEN,
@@ -38,7 +46,8 @@ export function isAllowedMainNavigation(
       !parsed.username &&
       !parsed.password &&
       !parsed.port &&
-      (parsed.hostname === BETTER_LYRICS_ID || ownExtensionIds.has(parsed.hostname))
+      (parsed.hostname === BETTER_LYRICS_ID ||
+        ownExtensionIds.has(parsed.hostname))
     );
   }
   return (
@@ -112,6 +121,11 @@ const SEND_CHANNELS = new Set<string>([
 ]);
 
 const INVOKE_CHANNELS = new Set<string>([
+  LOCAL_CHOOSE,
+  LOCAL_REMOVE,
+  LOCAL_SCAN,
+  LOCAL_PAGE,
+  LOCAL_STATE,
   // loader/renderer.ts
   'peard:get-config',
   'peard:set-config',
@@ -137,6 +151,7 @@ const INVOKE_CHANNELS = new Set<string>([
 ]);
 
 const RECEIVE_CHANNELS = new Set<string>([
+  LOCAL_CHANGED,
   // renderer.ts
   'config-changed',
   'log',

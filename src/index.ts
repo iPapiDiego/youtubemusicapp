@@ -166,6 +166,15 @@ protocol.registerSchemesAsPrivileged([
     },
   },
   { scheme: 'mailto', privileges: { standard: true } },
+  {
+    scheme: 'glassy-local',
+    privileges: {
+      standard: true,
+      secure: true,
+      corsEnabled: true,
+      stream: true,
+    },
+  },
 ]);
 
 // Ozone platform hint: Required for Wayland support

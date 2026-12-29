@@ -174,3 +174,39 @@ export interface PrivacyModule {
     state: LocalPlaybackState,
   ) => GenericSong | null;
 }
+
+/** Folder labels and IDs only; filesystem locations stay in the main process. */
+export interface LocalFolder {
+  id: string;
+  name: string;
+  available: boolean;
+}
+export interface LocalLibraryState {
+  folders: LocalFolder[];
+  scanning: boolean;
+  warning: 'folder-unavailable' | 'scan-failed' | null;
+}
+export interface LocalLibraryQuery {
+  offset?: number;
+  limit?: number;
+  search?: string;
+  order?: 'title' | 'artist' | 'album';
+}
+export interface LocalLibraryPage {
+  tracks: LocalTrack[];
+  total: number;
+}
+export interface LocalMusicApi {
+  chooseFolder(): Promise<LocalLibraryState>;
+  removeFolder(id: string): Promise<LocalLibraryState>;
+  rescan(): Promise<LocalLibraryState>;
+  page(query?: LocalLibraryQuery): Promise<LocalLibraryPage>;
+  state(): Promise<LocalLibraryState>;
+  subscribe(listener: (state: LocalLibraryState) => void): () => void;
+}
+
+declare global {
+  interface Window {
+    localMusic?: LocalMusicApi;
+  }
+}

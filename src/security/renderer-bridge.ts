@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
+import { validLocalMusicInvoke } from './local-music-ipc';
 import { isAllowedRendererChannel } from './policy';
 
 type Listener = (event: Record<string, never>, ...args: unknown[]) => void;
@@ -28,6 +29,8 @@ const transport = {
   },
   invoke: async (channel: string, ...args: unknown[]): Promise<unknown> => {
     checkChannel(channel, 'invoke');
+    if (!validLocalMusicInvoke(channel, args))
+      throw new Error('Invalid IPC arguments');
     return ipcRenderer.invoke(channel, ...args);
   },
 };

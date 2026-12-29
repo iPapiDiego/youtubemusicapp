@@ -1,7 +1,7 @@
-import { constants } from 'node:fs';
-import { lstat, open, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+
+import { openAuthorizedFile } from './authorized-file';
 
 import type { MediaSource } from './types';
 
@@ -14,16 +14,6 @@ const mime: Record<string, string> = {
   '.ogg': 'audio/ogg',
   '.opus': 'audio/ogg',
 };
-const inside = (root: string, file: string) => {
-  const relative = path.relative(root, file);
-  return (
-    relative !== '' &&
-    relative !== '..' &&
-    !relative.startsWith(`..${path.sep}`) &&
-    !path.isAbsolute(relative)
-  );
-};
-
 export const createMediaHandler =
   ({
     resolve,
@@ -47,22 +37,8 @@ export const createMediaHandler =
       )
         return new Response(null, { status: 404 });
       const source = await resolve(url.pathname.slice(1));
-      if (!source || !inside(source.root, source.path))
-        return new Response(null, { status: 404 });
-      const root = await realpath(source.root);
-      const parts = path.relative(source.root, source.path).split(path.sep);
-      let cursor = source.root;
-      for (const part of parts) {
-        cursor = path.join(cursor, part);
-        if ((await lstat(cursor)).isSymbolicLink())
-          return new Response(null, { status: 404 });
-      }
-      if (!inside(root, await realpath(source.path)))
-        return new Response(null, { status: 404 });
-      const file = await open(
-        source.path,
-        constants.O_RDONLY | constants.O_NOFOLLOW,
-      );
+      if (!source) return new Response(null, { status: 404 });
+      const file = await openAuthorizedFile(source);
       try {
         const stat = await file.stat();
         if (!stat.isFile()) {
@@ -74,6 +50,7 @@ export const createMediaHandler =
             mime[path.extname(source.path).toLowerCase()] ??
             'application/octet-stream',
           'Accept-Ranges': 'bytes',
+          'Cache-Control': 'no-store',
         });
         if (request.headers.get('origin') === 'https://music.youtube.com') {
           headers.set(

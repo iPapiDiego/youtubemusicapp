@@ -714,6 +714,12 @@
       },
       "name": "Notificaciones"
     },
+    "local-music": {
+      "name": "Música local",
+      "description": "Explora la música de las carpetas que elijas",
+      "folder-unavailable": "Una carpeta de música no está disponible. Vuelve a conectar el disco para recuperarla.",
+      "scan-failed": "No se pudo explorar la biblioteca de música. Inténtalo de nuevo."
+    },
     "page-cache": {
       "description": "Guarda en caché las páginas browse de YouTube Music (Inicio, Explorar, Biblioteca) con stale-while-revalidate y precarga en reposo",
       "menu": {

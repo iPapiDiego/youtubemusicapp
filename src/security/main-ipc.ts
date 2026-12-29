@@ -6,6 +6,7 @@ import {
   type WebContents,
 } from 'electron';
 
+import { validLocalMusicInvoke } from './local-music-ipc';
 import { isTrustedIpcSenderUrl } from './policy';
 
 const mainWindows = new WeakSet<WebContents>();
@@ -51,6 +52,8 @@ export const ipcMain = {
   handle(channel: string, listener: Parameters<IpcMain['handle']>[1]) {
     electronIpcMain.handle(channel, (event, ...args: unknown[]) => {
       if (!isTrusted(event, channel)) throw new Error('Untrusted IPC sender');
+      if (!validLocalMusicInvoke(channel, args))
+        throw new Error('Invalid IPC arguments');
       const result: unknown = listener(event, ...args);
       return result;
     });
