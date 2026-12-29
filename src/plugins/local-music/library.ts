@@ -3,6 +3,7 @@ import { opendir, lstat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { openAuthorizedFile, parseAuthorizedFile } from './authorized-file';
+import { decodeTrack } from './entities';
 import { withFileNames } from './file-name';
 import { sniffContainer } from './sniff';
 
@@ -53,15 +54,16 @@ const publicTrack = ({
   duration,
   format,
   available,
-}: IndexEntry): LocalTrack => ({
-  id,
-  title,
-  artist,
-  album,
-  duration,
-  format,
-  available,
-});
+}: IndexEntry): LocalTrack =>
+  decodeTrack({
+    id,
+    title,
+    artist,
+    album,
+    duration,
+    format,
+    available,
+  });
 
 export const scanFolders = async (
   roots: string[],

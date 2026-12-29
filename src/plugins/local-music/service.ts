@@ -11,6 +11,7 @@ import {
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 
+import { decodeTrack } from './entities';
 import { loadIndex, saveIndex } from './index-store';
 
 import type {
@@ -377,9 +378,7 @@ export class LocalMusicService {
             const emptied = new Set(this.purgeEmpty ? [] : empty);
             this.purgeEmpty = false;
             const found = new Set(
-              entries.map((entry) =>
-                path.join(entry.root, entry.relativePath),
-              ),
+              entries.map((entry) => path.join(entry.root, entry.relativePath)),
             );
             const kept = data.previous.entries
               .filter(
@@ -423,13 +422,15 @@ export class LocalMusicService {
     const availableRoots = new Set(
       this.roots.filter((root) => root.available).map((root) => root.path),
     );
-    const entries = this.index.entries.filter(
-      (entry) =>
-        !search ||
-        [entry.title, entry.artist, entry.album].some((value) =>
-          value.toLocaleLowerCase().includes(search),
-        ),
-    );
+    const entries = this.index.entries
+      .map(decodeTrack)
+      .filter(
+        (entry) =>
+          !search ||
+          [entry.title, entry.artist, entry.album].some((value) =>
+            value.toLocaleLowerCase().includes(search),
+          ),
+      );
     entries.sort(
       (a, b) =>
         collator.compare(a[order], b[order]) || a.id.localeCompare(b.id),
