@@ -71,7 +71,7 @@ export const createLocalEngine = (deps: EngineDeps) => {
     !failed.has(id) && tracks.get(id)?.available === true;
 
   // Solo se rehace cuando cambia el orden, no en cada aviso.
-  const upcoming = () => {
+  const playingOrder = () => {
     const order = queue ? playOrder(queue) : null;
     if (order !== orderedFrom) {
       orderedFrom = order;
@@ -96,7 +96,7 @@ export const createLocalEngine = (deps: EngineDeps) => {
       shuffle: queue?.shuffle ?? false,
       repeat: queue?.repeat ?? 'off',
       queue: listed,
-      order: upcoming(),
+      order: playingOrder(),
       warning,
     };
   };
@@ -320,6 +320,8 @@ export const createLocalEngine = (deps: EngineDeps) => {
       if (!queue || !available(id)) return;
       warning = null;
       queue = { ...queue, currentId: id };
+      // Ya, aunque YouTube tarde en pausar: así la pista se va preparando.
+      announce();
       if (owned === 'local') start(id, true);
       else claim(id);
     },
