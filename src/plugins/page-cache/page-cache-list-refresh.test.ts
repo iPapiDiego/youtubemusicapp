@@ -82,7 +82,7 @@ const ids = (data: { contents: ReturnType<typeof item>[] }) =>
     )
     .filter(Boolean);
 
-const createHarness = () => {
+const createHarness = (XMLHttpRequest?: unknown) => {
   const storage = new MemoryStorage();
   const server = {
     pages: new Map<string, string>(),
@@ -100,6 +100,7 @@ const createHarness = () => {
         selector === 'ytmusic-playlist-shelf-renderer' ? shelves : [],
     },
     ytcfg: { get: (key) => (key === 'DATASYNC_ID' ? 'account-1' : undefined) },
+    XMLHttpRequest: XMLHttpRequest as PageCacheWindowLike['XMLHttpRequest'],
   };
   const fetchImpl = async (input: RequestInfo | URL, init?: RequestInit) => {
     if ((input as string).endsWith('/browse')) {
@@ -302,4 +303,52 @@ test('C2: an older revalidation in flight cannot store or paint stale data', asy
   await h.handle.waitForPending();
   expect(h.cachedIds()).toEqual([]);
   expect(ids(element.data as never)).toEqual(['a']);
+});
+
+// YouTube Music's networkManager sends edits with XMLHttpRequest, not fetch.
+const createXhr = () =>
+  class FakeXhr {
+    status = 0;
+    responseType = '';
+    responseText = '';
+    onLoad: Array<() => void> = [];
+    reply = { status: 200, body: '{"status":"STATUS_SUCCEEDED"}' };
+    open(..._args: string[]) {}
+    setRequestHeader(..._args: string[]) {}
+    addEventListener(type: string, listener: () => void) {
+      if (type === 'load') this.onLoad.push(listener);
+    }
+    send(..._args: unknown[]) {
+      this.status = this.reply.status;
+      this.responseText = this.reply.body;
+      for (const listener of this.onLoad) listener();
+    }
+  };
+
+const sendXhr = (Xhr: ReturnType<typeof createXhr>, reply?: string) => {
+  const xhr = new Xhr();
+  if (reply) xhr.reply.body = reply;
+  xhr.open('POST', '/youtubei/v1/browse/edit_playlist?alt=json');
+  xhr.setRequestHeader('Content-Type', 'application/json');
+  xhr.send(JSON.stringify({ playlistId: 'PL1', actions: [] }));
+};
+
+test('C2: an edit sent with XMLHttpRequest drops that list', async () => {
+  const Xhr = createXhr();
+  const h = createHarness(Xhr);
+  for (const browseId of ['VLPL1', 'VLPL2']) {
+    h.server.pages.set(browseId, page(shelf([item('a')])));
+    await h.browse(browseId);
+  }
+  await h.handle.waitForPending();
+  sendXhr(Xhr, '{"status":"STATUS_FAILED"}');
+  await h.handle.waitForPending();
+  expect(h.cachedIds()).toEqual(['VLPL1', 'VLPL2']);
+  h.server.pages.set('VLPL1', page(shelf([item('new')])));
+  sendXhr(Xhr);
+  // Opening the list right away must already miss the old copy.
+  expect(await h.browse('VLPL1')).toContain('new');
+  await h.handle.waitForPending();
+  h.handle.dispose();
+  expect(Xhr.prototype.send.toString()).toContain('this.onLoad');
 });

@@ -55,6 +55,7 @@ export interface PageCacheWindowLike {
   addEventListener?: (type: string, listener: () => void) => void;
   removeEventListener?: (type: string, listener: () => void) => void;
   __pageCacheControl?: PageCacheControl;
+  XMLHttpRequest?: { prototype: XMLHttpRequest };
 }
 
 export interface PageCacheEnv {
@@ -1314,6 +1315,99 @@ export function installPageCache(
     });
   };
 
+  let pendingInvalidation: Promise<void> = Promise.resolve();
+
+  // Shared by fetch and XMLHttpRequest: drop what a successful edit touched.
+  const applyEdit = (
+    path: string,
+    body: Record<string, unknown>,
+    accountId: string,
+    responseText: string,
+  ): Promise<void> => {
+    const result = parseJsonObject(responseText);
+    const failed =
+      !result ||
+      Boolean(result.error) ||
+      (typeof result.status === 'string' &&
+        result.status !== 'STATUS_SUCCEEDED');
+    if (failed) return Promise.resolve();
+    return invalidate(accountId, affectedBrowseIds(path, body));
+  };
+
+  // YouTube Music's networkManager sends edits with XMLHttpRequest.
+  const xhrPrototype = win.XMLHttpRequest?.prototype as unknown as
+    | Record<'open' | 'send' | 'setRequestHeader', (...args: unknown[]) => void>
+    | undefined;
+  const xhrOriginal = xhrPrototype && {
+    open: xhrPrototype.open,
+    send: xhrPrototype.send,
+    setRequestHeader: xhrPrototype.setRequestHeader,
+  };
+  const xhrEdits = new WeakMap<
+    XMLHttpRequest,
+    { path: string; headers: Array<[string, string]> }
+  >();
+  const readXhrText = (xhr: XMLHttpRequest): string => {
+    if (xhr.responseType === 'json') return JSON.stringify(xhr.response);
+    if (xhr.responseType === 'arraybuffer') {
+      return decodeBodyText(new Uint8Array(xhr.response as ArrayBuffer));
+    }
+    return xhr.responseText;
+  };
+  const watchXhrEdit = (
+    xhr: XMLHttpRequest,
+    body: Document | XMLHttpRequestBodyInit | null | undefined,
+  ): void => {
+    const edit = xhrEdits.get(xhr);
+    const accountId = edit && readAccountId();
+    if (!edit || !accountId) return;
+    const request = readJsonRequest(edit.path, {
+      body: body as BodyInit,
+      headers: edit.headers,
+    }).catch(() => null);
+    xhr.addEventListener('load', () => {
+      if (disposed || xhr.status !== 200) return;
+      let text: string;
+      try {
+        text = readXhrText(xhr);
+      } catch {
+        return;
+      }
+      pendingInvalidation = request.then((parsed) =>
+        parsed
+          ? applyEdit(edit.path, parsed.body, accountId, text)
+          : undefined,
+      );
+      track(pendingInvalidation);
+    });
+  };
+  const patchedOpen = function (
+    this: XMLHttpRequest,
+    ...args: unknown[]
+  ): void {
+    const path = resolveEditPath(String(args[1]));
+    if (path) xhrEdits.set(this, { path, headers: [] });
+    else xhrEdits.delete(this);
+    Reflect.apply(xhrOriginal!.open, this, args);
+  };
+  const patchedSetRequestHeader = function (
+    this: XMLHttpRequest,
+    name: string,
+    value: string,
+  ): void {
+    xhrEdits.get(this)?.headers.push([name, value]);
+    Reflect.apply(xhrOriginal!.setRequestHeader, this, [name, value]);
+  };
+  const patchedSend = function (
+    this: XMLHttpRequest,
+    body?: Document | XMLHttpRequestBodyInit | null,
+  ): void {
+    try {
+      watchXhrEdit(this, body);
+    } catch {}
+    Reflect.apply(xhrOriginal!.send, this, [body]);
+  };
+
   const fetchEdit = async (
     path: string,
     input: RequestInfo | URL,
@@ -1325,15 +1419,8 @@ export function installPageCache(
     const response = await nativeFetch(input, init);
     if (request && accountId && response?.status === 200) {
       try {
-        const result = parseJsonObject(await response.clone().text());
-        const failed =
-          !result ||
-          Boolean(result.error) ||
-          (typeof result.status === 'string' &&
-            result.status !== 'STATUS_SUCCEEDED');
-        if (!failed) {
-          await invalidate(accountId, affectedBrowseIds(path, request.body));
-        }
+        const text = await response.clone().text();
+        await applyEdit(path, request.body, accountId, text);
       } catch {}
     }
     return response;
@@ -1398,6 +1485,7 @@ export function installPageCache(
           captureTemplate(info);
           schedulePrefetch();
         } catch {}
+        await pendingInvalidation.catch(() => undefined);
         let entry: PageCacheRecord | undefined;
         try {
           entry = await storage.get(key);
@@ -1443,6 +1531,11 @@ export function installPageCache(
       if (win.fetch === patchedFetch) win.fetch = previousFetch;
     } catch {}
     try {
+      if (xhrPrototype && xhrPrototype.send === patchedSend) {
+        Object.assign(xhrPrototype, xhrOriginal);
+      }
+    } catch {}
+    try {
       if (win.__pageCacheControl === control) {
         delete win.__pageCacheControl;
       }
@@ -1470,6 +1563,15 @@ export function installPageCache(
       win.fetch = patchedFetch;
     } catch {}
   }
+  try {
+    if (xhrPrototype) {
+      Object.assign(xhrPrototype, {
+        open: patchedOpen,
+        send: patchedSend,
+        setRequestHeader: patchedSetRequestHeader,
+      });
+    }
+  } catch {}
   try {
     win.__pageCacheControl = control;
   } catch {}
