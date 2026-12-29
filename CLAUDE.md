@@ -45,6 +45,15 @@
 - Opción `options.diskCacheSizeMB`: 512–10240 MB, defecto 1024; aplica al reiniciar (`--disk-cache-size`).
 - Fondo Kawarp: un Kawarp por vista (`player`, `homepage`, `search`); las vistas inactivas se PAUSAN, no se destruyen. `data-bls-browse-kawarp` en `<html>` lleva los tokens de las vistas activas. `isPlaying` usa el medio activo conectado. Debounce de 60 ms para canción y 300 ms para navegación; al abrir o cerrar el reproductor la actualización es inmediata. El fundido de 1500 ms es parte del aspecto: no se quita.
 
+## Música local y FFmpeg propio
+- Plugin `src/plugins/local-music` (activado por defecto): página y barra dentro de la ventana principal, con `<audio>` propio; al reproducir lo local se pausa YouTube con la pausa normal y viceversa. No mutea ni vacía el `<video>`.
+- Audio y carátulas van por el esquema `glassy-local` (`track/<id>`, `cover/<id>`). El renderer solo recibe ids opacos aleatorios, nunca rutas; el proceso principal los resuelve dentro de las carpetas elegidas (solo lectura, sin seguir enlaces). Los canales `local-music:*` van en la allowlist.
+- Ningún título, artista, ruta ni carátula local sale a internet, con una excepción: Discord recibe título y artista mientras su opción esté activa (encendida por defecto). Letras, Last.fm, historial y API local no reciben nada.
+- WMA, ALAC, AIFF y APE: FFmpeg propio mínimo, solo audio, LGPL v2.1+ y sin red, en proceso aparte (`decoder.ts`: entrada y salida por descriptor, WAV temporal acotado que se borra).
+- `scripts/build-ffmpeg.sh <mac|linux> <arm64|x64>...` verifica el sha256 de las fuentes oficiales y deja binario, licencia y `BUILD.txt` en `vendor/ffmpeg/<os>-<arch>` (ignorado por git). `FFMPEG_TARBALL` usa fuentes ya descargadas. Al cambiar de versión se comprueba la firma `.asc` antes de cambiar el sha256.
+- `tooling/check-ffmpeg.mjs` (arquitectura, sin GPL/nonfree, decodificadores, protocolos) corre al compilar y en `afterPack`: macOS y Linux x64 no se empaquetan sin él. Linux arm64 sale sin FFmpeg.
+- Empaquetada, la app solo usa su FFmpeg (`Resources/ffmpeg`); `GLASSY_FFMPEG_PATH` vale solo en desarrollo.
+
 ## Pruebas y perfiles
 - Los tests de los submódulos se corren dentro de cada submódulo (`npm test` y `npx tsc --noEmit` en `extensions-src/shaders-glassy`; `npm run typecheck` en `better-lyrics-glassy-dev`); el runner raíz los ignora (`testIgnore: extensions-src/**`). El harness de medición está en `.perf/` (ignorado por git). NonStop (`extensions/nt`) no está en CI.
 - Perfil de pruebas con cuenta: `~/Documents/Testers/glassy-perfil-pruebas`, solo con OK de Diego y en solo lectura (sin likes, playlists ni suscripciones); nunca leer ni guardar cookies, tokens ni cuerpos de respuesta. El perfil diario de Diego nunca.
