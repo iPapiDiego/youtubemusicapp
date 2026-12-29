@@ -20,7 +20,8 @@ import {
   virtualRange,
   type SortOrder,
 } from './logic';
-import { text, type ViewStore } from './store';
+import { Status } from './status';
+import { ALL_SONGS, text, type ViewStore } from './store';
 
 import type { LocalTrack } from '../types';
 
@@ -109,18 +110,39 @@ const Row = (props: {
   );
 };
 
-export const Page = (props: { store: ViewStore }) => {
+export const Page = (props: { store: ViewStore; onBack: () => void }) => {
   const { store } = props;
   let scroller: HTMLDivElement;
   let list: HTMLDivElement;
   let content: HTMLDivElement;
+  let back: HTMLButtonElement;
   const [listTop, setListTop] = createSignal(0);
   const [scrollTop, setScrollTop] = createSignal(0);
   const [height, setHeight] = createSignal(window.innerHeight);
   const [focusIndex, setFocusIndex] = createSignal(0);
   const [managing, setManaging] = createSignal(false);
   const folders = () => store.state().folders;
-  const offline = () => folders().filter((folder) => !folder.available);
+  // Sin lista propia se ven todas las canciones.
+  const all = () => store.view() === ALL_SONGS;
+  const relevant = () =>
+    all()
+      ? folders()
+      : folders().filter((folder) => folder.id === store.list()?.folderId);
+  const title = () => (all() ? text('all-songs') : (store.list()?.name ?? ''));
+  const description = () => {
+    if (all())
+      return folders()
+        .map((folder) => folder.name)
+        .join(', ');
+    const list = store.list();
+    return (list?.subfolder ? list.folderName : list?.detail) ?? '';
+  };
+  const hasSublists = () =>
+    store
+      .lists()
+      .some(
+        (item) => item.folderId === store.list()?.folderId && item.subfolder,
+      );
 
   // Dónde empieza la lista dentro del desplazamiento (cambia con los avisos
   // y al pasar de dos columnas a una).
@@ -133,6 +155,7 @@ export const Page = (props: { store: ViewStore }) => {
     );
   };
   onMount(() => {
+    back.focus({ preventScroll: true });
     const observer = new ResizeObserver(measure);
     observer.observe(scroller);
     observer.observe(content);
@@ -211,17 +234,17 @@ export const Page = (props: { store: ViewStore }) => {
       .filter(Boolean)
       .join(' • ');
   };
-  // La carátula de la canción que suena; si no suena ninguna, el mosaico.
+  // La carátula de la canción que suena de esta lista; si no, el mosaico.
   const headArt = () => {
-    const { owner, track } = store.playing();
-    return owner === 'local' && track ? [track] : store.mosaic();
+    const { track } = store.playing();
+    return store.playingList() === store.view() && track
+      ? [track.id]
+      : store.mosaicOf(store.view() ?? ALL_SONGS);
   };
-  const listSounding = () => {
-    const { owner, paused } = store.playing();
-    return owner === 'local' && !paused;
-  };
+  const listSounding = () =>
+    store.playingList() === store.view() && !store.playing().paused;
   const togglePlay = () => {
-    if (store.playing().owner === 'local') store.player.toggle();
+    if (store.playingList() === store.view()) store.player.toggle();
     else store.playAll();
   };
 
@@ -241,6 +264,18 @@ export const Page = (props: { store: ViewStore }) => {
         }}
       >
         <div class="lm-head">
+          <button
+            aria-label={text('back')}
+            class="lm-round lm-back"
+            onClick={() => props.onBack()}
+            ref={(element) => {
+              back = element;
+            }}
+            title={text('back')}
+            type="button"
+          >
+            <Icon d={ICONS.back} size={20} />
+          </button>
           <Show when={folders().length}>
             <div
               aria-hidden="true"
@@ -249,24 +284,20 @@ export const Page = (props: { store: ViewStore }) => {
             >
               <Show keyed when={store.artVersion() + 1}>
                 <For each={headArt()}>
-                  {(track) => (
+                  {(id) => (
                     <div class="lm-art-tile">
-                      <Cover id={track.id} store={store} />
+                      <Cover id={id} store={store} />
                     </div>
                   )}
                 </For>
               </Show>
             </div>
           </Show>
-          <h1 class="lm-title">{text('title')}</h1>
+          <h1 class="lm-title">{title()}</h1>
           <Show when={folders().length}>
-            <div class="lm-kind">{text('kind')}</div>
+            <div class="lm-kind">{text(all() ? 'kind' : 'folder-kind')}</div>
             <div class="lm-subtitle">{totals()}</div>
-            <div class="lm-description">
-              {folders()
-                .map((folder) => folder.name)
-                .join(', ')}
-            </div>
+            <div class="lm-description">{description()}</div>
             <div class="lm-actions">
               <button
                 aria-label={text('shuffle')}
@@ -336,7 +367,7 @@ export const Page = (props: { store: ViewStore }) => {
           </Show>
         </div>
         <div class="lm-main">
-          <Show when={managing() && folders().length}>
+          <Show when={managing() && all() && folders().length}>
             <div class="lm-folders">
               <ul>
                 <For each={folders()}>
@@ -382,42 +413,39 @@ export const Page = (props: { store: ViewStore }) => {
               </div>
             </div>
           </Show>
-          <div aria-live="polite" class="lm-status">
-            <For each={offline()}>
-              {(folder) => (
-                <p class="lm-banner">
-                  {text('disconnected', { name: folder.name })}
+          <Show when={managing() && store.list()}>
+            {(list) => (
+              <div class="lm-folders">
+                <p class="lm-note">
+                  {list().subfolder
+                    ? text('subfolder-note', { name: list().folderName })
+                    : text(
+                        hasSublists() ? 'remove-note-all' : 'remove-note',
+                      )}
                 </p>
-              )}
-            </For>
-            <Show when={store.state().scanning}>
-              <p class="lm-banner">
-                <span aria-hidden="true" class="lm-spinner" />
-                {text('scanning')}
-              </p>
-            </Show>
-            <Show
-              when={store.failed() || store.state().warning === 'scan-failed'}
-            >
-              <p class="lm-banner">{text('load-failed')}</p>
-            </Show>
-            <Show when={store.state().warning === 'folder-unreadable'}>
-              <p class="lm-banner">{text('folder-unreadable')}</p>
-            </Show>
-          </div>
-          <Show when={store.loaded() && !folders().length}>
-            <div class="lm-empty">
-              <Icon d={ICONS.folder} size={48} />
-              <p>{text('empty')}</p>
-              <button
-                class="lm-button lm-primary"
-                onClick={store.chooseFolder}
-                type="button"
-              >
-                {text('choose-folder')}
-              </button>
-            </div>
+                <div class="lm-actions">
+                  <button
+                    class="lm-button lm-remove"
+                    onClick={() => store.removeFolder(list().folderId)}
+                    type="button"
+                  >
+                    {list().subfolder
+                      ? text('remove-folder', { name: list().folderName })
+                      : text('remove')}
+                  </button>
+                  <button
+                    class="lm-button"
+                    disabled={store.state().scanning}
+                    onClick={store.rescan}
+                    type="button"
+                  >
+                    {text('rescan')}
+                  </button>
+                </div>
+              </div>
+            )}
           </Show>
+          <Status folders={relevant()} store={store} />
           <Show
             when={
               store.loaded() &&

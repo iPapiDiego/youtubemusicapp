@@ -9,6 +9,7 @@ import {
   LOCAL_SCAN,
   LOCAL_PAGE,
   LOCAL_STATE,
+  LOCAL_LISTS,
   LOCAL_CHANGED,
   LOCAL_PLAYBACK,
   LOCAL_WANTED,
@@ -130,6 +131,7 @@ const INVOKE_CHANNELS = new Set<string>([
   LOCAL_SCAN,
   LOCAL_PAGE,
   LOCAL_STATE,
+  LOCAL_LISTS,
   // loader/renderer.ts
   'peard:get-config',
   'peard:set-config',

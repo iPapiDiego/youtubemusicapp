@@ -7,6 +7,7 @@ import { setLocalPlayback } from '@/providers/local-playback';
 import {
   LOCAL_CHANGED,
   LOCAL_CHOOSE,
+  LOCAL_LISTS,
   LOCAL_PAGE,
   LOCAL_PLAYBACK,
   LOCAL_REMOVE,
@@ -144,6 +145,10 @@ const lifecycle = createLifecycle(
       ipc.handle(
         LOCAL_PAGE,
         safe((query?: LocalLibraryQuery) => next.page(query)),
+      );
+      ipc.handle(
+        LOCAL_LISTS,
+        safe(() => next.lists()),
       );
       ipc.handle(
         LOCAL_STATE,

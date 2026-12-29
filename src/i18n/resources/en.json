@@ -774,7 +774,16 @@
         "playing-from": "Playing from",
         "player-view": "Local music player",
         "open-player": "Open player",
-        "close-player": "Close player"
+        "close-player": "Close player",
+        "all-songs": "All songs",
+        "folder-kind": "Folder",
+        "back": "Back",
+        "lists": "Folder lists",
+        "play-list": "Play {{name}}",
+        "pause-list": "Pause {{name}}",
+        "subfolder-note": "This list is a subfolder of “{{name}}” and cannot be removed on its own: removing “{{name}}” removes all of its lists. No files are deleted.",
+        "remove-folder": "Remove “{{name}}” from the list",
+        "remove-note-all": "Removing this folder also removes the lists of its subfolders. No files are deleted."
       }
     },
     "page-cache": {

@@ -13,6 +13,7 @@ import { Worker } from 'node:worker_threads';
 
 import { decodeTrack } from './entities';
 import { loadIndex, saveIndex } from './index-store';
+import { buildLists, listId, listSegment } from './lists';
 
 import type {
   LibraryIndex,
@@ -20,6 +21,7 @@ import type {
   LocalLibraryPage,
   LocalLibraryQuery,
   LocalLibraryState,
+  LocalList,
   LocalTrack,
   MediaSource,
 } from './types';
@@ -416,13 +418,33 @@ export class LocalMusicService {
     launch().catch(() => undefined);
     return this.snapshot();
   }
+  lists(): LocalList[] {
+    return buildLists(this.roots, this.index.entries);
+  }
+  /** Un id que no sea de una lista conocida no devuelve nada. */
+  private entriesOf(list: string | undefined): LibraryIndex['entries'] {
+    if (list === undefined) return this.index.entries;
+    if (!idPattern.test(list)) return [];
+    const ids = new Map<string, string>();
+    return this.index.entries.filter((entry) => {
+      const segment = listSegment(entry.relativePath);
+      const key = `${entry.root}\0${segment}`;
+      let id = ids.get(key);
+      if (id === undefined) {
+        const root = this.roots.find((item) => item.path === entry.root);
+        id = root ? listId(root.id, segment) : '';
+        ids.set(key, id);
+      }
+      return id === list;
+    });
+  }
   page(query: LocalLibraryQuery = {}): LocalLibraryPage {
     const search = query.search?.trim().toLocaleLowerCase() ?? '';
     const order = query.order ?? 'title';
     const availableRoots = new Set(
       this.roots.filter((root) => root.available).map((root) => root.path),
     );
-    const entries = this.index.entries
+    const entries = this.entriesOf(query.list)
       .map(decodeTrack)
       .filter(
         (entry) =>

@@ -57,7 +57,7 @@ const Queue = (props: { store: ViewStore }) => {
     >
       <div class="lm-queue-head">
         <div class="lm-queue-from">{text('playing-from')}</div>
-        <div class="lm-queue-name">{text('title')}</div>
+        <div class="lm-queue-name">{store.sourceName()}</div>
       </div>
       <div
         aria-label={text('up-next')}

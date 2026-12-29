@@ -6,9 +6,10 @@ import { t } from '@/i18n';
 
 import { Bar, type BarVariant, type VolumeControl } from './bar';
 import { createSidebarEntry } from './entry';
+import { Home } from './home';
 import { Page } from './page';
 import { PlayerView } from './player-view';
-import { createViewStore } from './store';
+import { ALL_SONGS, createViewStore } from './store';
 
 interface YoutubeVolume {
   getVolume(): number;
@@ -25,8 +26,11 @@ const BAR_HEIGHT = 72;
 const GUIDE_WIDTH = 240;
 
 // La marca va en la clave de la entrada del historial: YouTube reescribe el
-// estado al salir, la clave no cambia.
-const marked = new Set<string>();
+// estado al salir, la clave no cambia. Cada una recuerda su lista (`null`, la
+// portada).
+const marked = new Map<string, string | null>();
+// Entradas de lista abiertas desde la portada: «atrás» es la del historial.
+const fromHome = new Set<string>();
 const entryKey = () =>
   (window as { navigation?: { currentEntry?: { key: string } | null } })
     .navigation?.currentEntry?.key ?? '';
@@ -155,7 +159,7 @@ export const startView = () => {
 
     const entry = createSidebarEntry(
       () => t('plugins.local-music.view.title'),
-      () => show(true),
+      () => show(null),
     );
 
     let popping = 0;
@@ -168,14 +172,21 @@ export const startView = () => {
           )
           ?.click();
     };
-    const show = (push: boolean) => {
-      if (push && !marked.has(entryKey())) {
+    const show = (view: string | null) => {
+      const current = marked.get(entryKey());
+      if (current !== view) {
         history.pushState(history.state, '', location.href);
-        marked.add(entryKey());
+        marked.set(entryKey(), view);
+        if (current === null) fromHome.add(entryKey());
       }
       closeYoutubePlayer();
       store.setPlayerOpen(false);
+      store.setView(view);
       store.setOpen(true);
+    };
+    const goBack = () => {
+      if (fromHome.has(entryKey())) history.back();
+      else show(null);
     };
     const hide = () => {
       store.setPlayerOpen(false);
@@ -208,6 +219,7 @@ export const startView = () => {
       // YouTube puede recargar la página de debajo al volver: no es salir.
       popping = window.setTimeout(() => (popping = 0), 1500);
       closeYoutubePlayer();
+      store.setView(marked.get(entryKey()) ?? null);
       store.setOpen(true);
     };
     const onNavigateStart = () => {
@@ -250,7 +262,33 @@ export const startView = () => {
     const app = layout();
     if (app) observer.observe(app, { childList: true });
 
-    const disposePage = render(() => <Page store={store} />, page);
+    // La portada recuerda dónde estaba y de qué tarjeta se salió.
+    let homeScroll = 0;
+    let homeFocus: string | null = null;
+    const openList = (id: string) => {
+      homeFocus = id;
+      show(id);
+    };
+    const disposePage = render(
+      () => (
+        <Show
+          fallback={
+            <Home
+              focus={homeFocus}
+              onOpen={openList}
+              onScroll={(top) => (homeScroll = top)}
+              scrollTop={homeScroll}
+              store={store}
+            />
+          }
+          keyed
+          when={store.view()}
+        >
+          {(_view) => <Page onBack={goBack} store={store} />}
+        </Show>
+      ),
+      page,
+    );
     const disposeBar = render(
       () => (
         <Show when={barShown()}>
@@ -275,6 +313,17 @@ export const startView = () => {
 
     const disposePlayer = render(() => <PlayerView store={store} />, playerView);
 
+    // La lista abierta ya no existe (carpeta quitada): a la portada.
+    createEffect(() => {
+      const view = store.view();
+      if (view === null || !store.listsLoaded()) return;
+      const gone =
+        view === ALL_SONGS ? !store.state().folders.length : !store.list();
+      if (!gone) return;
+      if (marked.has(entryKey())) marked.set(entryKey(), null);
+      fromHome.delete(entryKey());
+      store.setView(null);
+    });
     createEffect(() => {
       const open = store.playerOpen();
       root.toggleAttribute(PLAYER_ATTR, open);

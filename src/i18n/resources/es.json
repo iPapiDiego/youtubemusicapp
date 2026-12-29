@@ -774,7 +774,16 @@
         "playing-from": "Reproduciendo desde",
         "player-view": "Reproductor de música local",
         "open-player": "Abrir reproductor",
-        "close-player": "Cerrar reproductor"
+        "close-player": "Cerrar reproductor",
+        "all-songs": "Todas las canciones",
+        "folder-kind": "Carpeta",
+        "back": "Atrás",
+        "lists": "Listas de carpetas",
+        "play-list": "Reproducir {{name}}",
+        "pause-list": "Pausar {{name}}",
+        "subfolder-note": "Esta lista es una subcarpeta de «{{name}}» y no se quita sola: al quitar «{{name}}» se quitan todas sus listas. No se borra ningún archivo.",
+        "remove-folder": "Quitar «{{name}}» de la lista",
+        "remove-note-all": "Quitar esta carpeta saca también las listas de sus subcarpetas. No borra ningún archivo."
       }
     },
     "page-cache": {

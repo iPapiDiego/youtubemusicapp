@@ -202,7 +202,25 @@ export interface LocalLibraryState {
   scanning: boolean;
   warning: 'folder-unavailable' | 'folder-unreadable' | 'scan-failed' | null;
 }
+/** Una carpeta como lista de reproducción: etiquetas e ids, sin rutas. */
+export interface LocalList {
+  id: string;
+  name: string;
+  /** Carpeta contenedora; solo si otra lista se llama igual. */
+  detail: string;
+  /** La carpeta añadida a la que pertenece (la única que se puede quitar). */
+  folderId: string;
+  folderName: string;
+  subfolder: boolean;
+  count: number;
+  duration: number;
+  available: boolean;
+  /** Ids de canciones para la carátula o el mosaico. */
+  covers: string[];
+}
 export interface LocalLibraryQuery {
+  /** Id de lista; sin él, todas las canciones. */
+  list?: string;
   offset?: number;
   limit?: number;
   search?: string;
@@ -218,6 +236,7 @@ export interface LocalMusicApi {
   rescan(): Promise<LocalLibraryState>;
   page(query?: LocalLibraryQuery): Promise<LocalLibraryPage>;
   state(): Promise<LocalLibraryState>;
+  lists(): Promise<LocalList[]>;
   subscribe(listener: (state: LocalLibraryState) => void): () => void;
 }
 

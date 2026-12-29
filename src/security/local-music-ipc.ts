@@ -4,6 +4,7 @@ import {
   LOCAL_SCAN,
   LOCAL_PAGE,
   LOCAL_STATE,
+  LOCAL_LISTS,
 } from '../plugins/local-music/channels';
 
 const idPattern = /^[A-Za-z0-9_-]{16,64}$/;
@@ -16,7 +17,8 @@ export function validLocalMusicInvoke(
   if (
     channel === LOCAL_CHOOSE ||
     channel === LOCAL_SCAN ||
-    channel === LOCAL_STATE
+    channel === LOCAL_STATE ||
+    channel === LOCAL_LISTS
   )
     return args.length === 0;
   if (channel === LOCAL_REMOVE)
@@ -38,11 +40,13 @@ export function validLocalMusicInvoke(
   const query = args[0] as Record<string, unknown>;
   if (
     Object.keys(query).some(
-      (key) => !['offset', 'limit', 'search', 'order'].includes(key),
+      (key) => !['offset', 'limit', 'search', 'order', 'list'].includes(key),
     )
   )
     return false;
   return (
+    (query.list === undefined ||
+      (typeof query.list === 'string' && idPattern.test(query.list))) &&
     (query.offset === undefined ||
       (Number.isSafeInteger(query.offset) &&
         (query.offset as number) >= 0 &&

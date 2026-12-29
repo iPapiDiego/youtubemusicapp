@@ -6,13 +6,13 @@ import { t } from '@/i18n';
 import { createArtwork } from './art';
 import {
   loadAllTracks,
-  mosaicTracks,
   type SortOrder,
   WARNING_KEYS,
 } from './logic';
 
 import type {
   LocalLibraryState,
+  LocalList,
   LocalMusicApi,
   LocalMusicPlayerApi,
   LocalPlayerState,
@@ -23,6 +23,10 @@ export const text = (key: string, values?: Record<string, unknown>) =>
   String(t(`plugins.local-music.view.${key}`, values ?? {}));
 
 const TOAST_MS = 5000;
+/** La lista con todas las canciones; las demás tienen un id opaco. */
+export const ALL_SONGS = 'all';
+
+const listQuery = (id: string) => (id === ALL_SONGS ? {} : { list: id });
 
 export const createViewStore = (
   library: LocalMusicApi,
@@ -43,12 +47,32 @@ export const createViewStore = (
   const [toast, setToast] = createSignal('');
   const [open, setOpen] = createSignal(false);
   const [playerOpen, setPlayerOpen] = createSignal(false);
-  // Totales de toda la biblioteca: la búsqueda no los cambia.
-  const [summary, setSummary] = createSignal({ count: 0, seconds: 0 });
-  const [mosaic, setMosaic] = createSignal<LocalTrack[]>([], {
-    equals: (a, b) =>
-      a.length === b.length && a.every((item, i) => item.id === b[i].id),
-  });
+  // `null`: la portada con una tarjeta por carpeta.
+  const [view, setViewId] = createSignal<string | null>(null);
+  const [lists, setLists] = createSignal<LocalList[]>([]);
+  const [listsLoaded, setListsLoaded] = createSignal(false);
+  // De qué lista es la cola: navegar por otra no la cambia.
+  const [source, setSource] = createSignal<{ id: string; name: string }>();
+  const list = () => lists().find((item) => item.id === view());
+  // Totales y mosaico de la lista abierta: la búsqueda no los cambia.
+  const summary = () => {
+    const shown = view() === ALL_SONGS ? lists() : [list()];
+    return shown.reduce(
+      (sum, item) => ({
+        count: sum.count + (item?.count ?? 0),
+        seconds: sum.seconds + (item?.duration ?? 0),
+      }),
+      { count: 0, seconds: 0 },
+    );
+  };
+  const mosaicOf = (id: string) => {
+    if (id !== ALL_SONGS)
+      return lists().find((item) => item.id === id)?.covers ?? [];
+    const firsts = lists().flatMap((item) => item.covers.slice(0, 1));
+    const covers =
+      firsts.length >= 4 ? firsts : lists().flatMap((item) => item.covers);
+    return covers.slice(0, covers.length >= 4 ? 4 : 1);
+  };
   const [artVersion, setArtVersion] = createSignal(0);
   const art = createArtwork(player);
   const forgetArt = () => {
@@ -61,14 +85,19 @@ export const createViewStore = (
   let debounce = 0;
   let toastTimer = 0;
   let listing: Promise<LocalTrack[] | undefined> = Promise.resolve([]);
-  let stale = true;
-  const summarize = (all: LocalTrack[]) => {
-    stale = false;
-    setSummary({
-      count: all.length,
-      seconds: all.reduce((sum, track) => sum + track.duration, 0),
-    });
-    setMosaic(mosaicTracks(all));
+  let listsGeneration = 0;
+  const reloadLists = () => {
+    const mine = ++listsGeneration;
+    library
+      .lists()
+      .then((value) => {
+        if (disposed || mine !== listsGeneration) return;
+        setLists(value);
+        setListsLoaded(true);
+      })
+      .catch(() => {
+        if (!disposed && mine === listsGeneration) setFailed(true);
+      });
   };
 
   const notify = (message: string) => {
@@ -78,10 +107,16 @@ export const createViewStore = (
   };
 
   const reload = () => {
+    reloadLists();
     const mine = ++generation;
     const isCurrent = () => !disposed && mine === generation;
+    const shown = view();
+    if (shown === null) {
+      listing = Promise.resolve([]);
+      return;
+    }
     listing = loadAllTracks(
-      (query) => library.page(query),
+      (query) => library.page({ ...query, ...listQuery(shown) }),
       { search: search(), order: order() },
       isCurrent,
       (partial, count) => {
@@ -94,16 +129,6 @@ export const createViewStore = (
     )
       .then((all) => {
         if (all && isCurrent()) {
-          if (!search()) summarize(all);
-          // Cambió la biblioteca con una búsqueda puesta: se cuenta aparte.
-          else if (stale)
-            loadAllTracks(
-              (query) => library.page(query),
-              { search: '', order: order() },
-              isCurrent,
-            )
-              .then((full) => full && isCurrent() && summarize(full))
-              .catch(() => {});
           setTracks(all);
           setTotal(all.length);
           setLoaded(true);
@@ -126,7 +151,6 @@ export const createViewStore = (
 
   const unsubscribeLibrary = library.subscribe((value) => {
     setState(value);
-    stale = true;
     if (!value.scanning) forgetArt();
     later(250);
   });
@@ -147,25 +171,48 @@ export const createViewStore = (
     action()
       .then((value) => {
         setState(value);
-        stale = true;
         forgetArt();
         later(0);
       })
       .catch(() => notify(text('action-failed')));
   };
 
+  const listName = (id: string, fallback = '') =>
+    id === ALL_SONGS
+      ? text('all-songs')
+      : (lists().find((item) => item.id === id)?.name ?? fallback);
+
+  const start = (
+    id: string,
+    tracksToPlay: LocalTrack[],
+    startId: string | undefined,
+    shuffle: boolean,
+  ) => {
+    if (!tracksToPlay.length) return;
+    const first =
+      startId ??
+      (shuffle
+        ? tracksToPlay[Math.floor(Math.random() * tracksToPlay.length)].id
+        : undefined);
+    setSource({ id, name: listName(id) });
+    player.play(tracksToPlay, first, { shuffle });
+  };
+
   /** Reproduce la lista que se ve; si aún se está juntando, la espera. */
   const playList = (startId?: string, shuffle = false) => {
+    const shown = view();
+    if (shown === null) return;
     listing.then(() => {
-      const list = tracks();
-      if (!list.length) return;
-      const start =
-        startId ??
-        (shuffle
-          ? list[Math.floor(Math.random() * list.length)].id
-          : undefined);
-      player.play(list, start, { shuffle });
+      if (view() === shown) start(shown, tracks(), startId, shuffle);
     });
+  };
+
+  /** La lista de la que sale lo que suena, o `null`. */
+  const playingList = () => {
+    const state = playing();
+    return state.track && (state.owner === 'local' || state.waiting)
+      ? (source()?.id ?? null)
+      : null;
   };
 
   return {
@@ -183,8 +230,41 @@ export const createViewStore = (
     setOpen,
     playerOpen,
     setPlayerOpen,
+    view,
+    lists,
+    listsLoaded,
+    list,
     summary,
-    mosaic,
+    mosaicOf,
+    playingList,
+    sourceName: () => {
+      const current = source();
+      return current ? listName(current.id, current.name) : text('title');
+    },
+    setView(value: string | null) {
+      if (value === view()) return;
+      window.clearTimeout(debounce);
+      setViewId(value);
+      setSearch('');
+      setTracks([]);
+      setTotal(0);
+      setLoaded(false);
+      reload();
+    },
+    /** Botón de la tarjeta: reproduce la carpeta sin entrar en ella. */
+    playCard(id: string) {
+      if (playingList() === id) {
+        player.toggle();
+        return;
+      }
+      loadAllTracks(
+        (query) => library.page({ ...query, ...listQuery(id) }),
+        { order: 'title' },
+        () => !disposed,
+      )
+        .then((all) => all && start(id, all, undefined, false))
+        .catch(() => notify(text('action-failed')));
+    },
     art,
     artVersion,
     notify,

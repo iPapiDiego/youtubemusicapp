@@ -75,12 +75,20 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-player {
 }
 
 .lm-head {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   text-align: center;
   font-size: 14px;
   line-height: 16.8px;
+}
+
+.lm-back {
+  position: absolute;
+  top: 24px;
+  left: 0;
+  z-index: 1;
 }
 
 .lm-art {
@@ -93,7 +101,8 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-player {
   border-radius: 12px;
   background: rgba(255, 255, 255, 0.1);
 }
-.lm-art.lm-mosaic {
+.lm-art.lm-mosaic,
+.lm-card-covers.lm-mosaic {
   grid-template: 1fr 1fr / 1fr 1fr;
 }
 .lm-art-tile {
@@ -103,6 +112,7 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-player {
   overflow: hidden;
 }
 .lm-art img,
+.lm-card-covers img,
 .lm-thumb img,
 .lm-cover img,
 .lm-stage img {
@@ -153,6 +163,8 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-player {
 
 .lm-button,
 .lm-round,
+.lm-card-open,
+.lm-card-play,
 .lm-chip,
 .lm-bar-button,
 .lm-info-text,
@@ -475,6 +487,117 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-player {
 }
 .lm-duration {
   text-align: right;
+}
+
+/* --- Portada: cuadrícula de listas, como la Biblioteca --- */
+.lm-home {
+  box-sizing: border-box;
+  max-width: 1478px;
+  margin: 0 auto;
+  padding: 32px clamp(24px, 6cqw, 88px) 32px;
+}
+.lm-home-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.lm-home-title {
+  margin: 0;
+  font-family: 'YouTube Sans', Roboto, sans-serif;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.lm-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(226px, 42cqw), 1fr));
+  gap: 32px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lm-card {
+  min-width: 0;
+}
+.lm-card.lm-unavailable {
+  opacity: 0.4;
+}
+.lm-card-art {
+  position: relative;
+  aspect-ratio: 1;
+}
+.lm-card-open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.lm-card-covers {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.lm-card-covers.lm-mosaic {
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+}
+.lm-card-covers .lm-art-tile {
+  width: 100%;
+  height: 100%;
+}
+.lm-card.lm-current .lm-card-open {
+  box-shadow: 0 0 0 3px #fff;
+}
+.lm-card-play {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.75);
+  opacity: 0;
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+}
+.lm-card-play:hover {
+  transform: scale(1.1);
+}
+.lm-card:hover .lm-card-play,
+.lm-card:focus-within .lm-card-play,
+.lm-card.lm-current .lm-card-play {
+  opacity: 1;
+}
+.lm-card-text {
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 19.2px;
+}
+.lm-card-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 500;
+}
+.lm-card-name span,
+.lm-card-subtitle {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lm-card-subtitle {
+  color: rgba(255, 255, 255, 0.7);
 }
 
 /* Ancho: dos columnas, con la cabecera fija a la izquierda. */

@@ -5,6 +5,7 @@ import { validLocalMusicInvoke } from '@/security/local-music-ipc';
 import {
   LOCAL_CHANGED,
   LOCAL_CHOOSE,
+  LOCAL_LISTS,
   LOCAL_PAGE,
   LOCAL_REMOVE,
   LOCAL_SCAN,
@@ -15,6 +16,7 @@ import type {
   LocalLibraryPage,
   LocalLibraryQuery,
   LocalLibraryState,
+  LocalList,
   LocalMusicApi,
 } from './types';
 
@@ -42,6 +44,7 @@ export const preload = {
           ? invoke<LocalLibraryPage>(LOCAL_PAGE)
           : invoke<LocalLibraryPage>(LOCAL_PAGE, query),
       state: () => invoke<LocalLibraryState>(LOCAL_STATE),
+      lists: () => invoke<LocalList[]>(LOCAL_LISTS),
       subscribe: (listener) => {
         if (!active) throw new Error('Local music is disabled');
         const handler = (
