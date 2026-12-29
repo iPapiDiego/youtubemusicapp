@@ -21,6 +21,7 @@ import {
 } from './loader/renderer';
 import { startingPages } from './providers/extracted-data';
 import { setupFullscreenLyricsNotice } from './providers/fullscreen-lyrics-notice';
+import { activeLocalTransport } from './providers/local-transport';
 import { setupPlayerPageIntent } from './providers/player-page-intent';
 import { setupPromoDialog } from './providers/promo-dialog';
 import { setupSongInfo } from './providers/song-info-front';
@@ -193,6 +194,8 @@ async function onApiLoaded() {
     );
 
   window.ipcRenderer.on('peard:previous-video', () => {
+    const local = activeLocalTransport();
+    if (local) return local.previous();
     notifyStartPausedUserIntent();
     const button =
       document.querySelector<HTMLElement>('.previous-button.ytmusic-player-bar') ??
@@ -206,6 +209,8 @@ async function onApiLoaded() {
     }
   });
   window.ipcRenderer.on('peard:next-video', () => {
+    const local = activeLocalTransport();
+    if (local) return local.next();
     notifyStartPausedUserIntent();
     const button =
       document.querySelector<HTMLElement>('.next-button.ytmusic-player-bar') ??
@@ -219,26 +224,38 @@ async function onApiLoaded() {
     }
   });
   window.ipcRenderer.on('peard:play', (_) => {
+    const local = activeLocalTransport();
+    if (local) return local.resume();
     notifyStartPausedUserIntent();
     api?.playVideo();
   });
   window.ipcRenderer.on('peard:pause', (_) => {
+    const local = activeLocalTransport();
+    if (local) return local.pause();
     api?.pauseVideo();
   });
   window.ipcRenderer.on('peard:toggle-play', (_) => {
+    const local = activeLocalTransport();
+    if (local) return local.toggle();
     notifyStartPausedUserIntent();
     if (api?.getPlayerState() === 2) api?.playVideo();
     else api?.pauseVideo();
   });
   window.ipcRenderer.on('peard:seek-to', (_, t: number) => {
+    const local = activeLocalTransport();
+    if (local) return local.seekTo(t);
     notifyStartPausedUserIntent();
     api!.seekTo(t);
   });
   window.ipcRenderer.on('peard:seek-by', (_, t: number) => {
+    const local = activeLocalTransport();
+    if (local) return local.seekBy(t);
     notifyStartPausedUserIntent();
     api!.seekBy(t);
   });
   window.ipcRenderer.on('peard:shuffle', (_, target?: boolean) => {
+    const local = activeLocalTransport();
+    if (local) return local.setShuffle(target);
     const playerBar = document.querySelector<
       HTMLElement & { queue: { shuffle: () => void } }
     >('ytmusic-player-bar');
@@ -292,6 +309,8 @@ async function onApiLoaded() {
   window.ipcRenderer.on(
     'peard:update-like',
     (_, status: 'LIKE' | 'DISLIKE' = 'LIKE') => {
+      // Sin efecto sobre la canción local (sería la de YouTube en pausa).
+      if (activeLocalTransport()) return;
       document
         .querySelector<
           HTMLElement & { updateLikeStatus: (status: string) => void }
@@ -300,6 +319,8 @@ async function onApiLoaded() {
     },
   );
   window.ipcRenderer.on('peard:switch-repeat', (_, repeat = 1) => {
+    const local = activeLocalTransport();
+    if (local) return local.cycleRepeat(Number(repeat));
     for (let i = 0; i < repeat; i++) {
       const playerBar = document.querySelector<
         HTMLElement & { onRepeatButtonClick: () => void }

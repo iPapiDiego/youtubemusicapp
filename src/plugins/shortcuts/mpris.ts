@@ -9,6 +9,7 @@ import { type BrowserWindow } from 'electron';
 
 import * as config from '@/config';
 import { APPLICATION_NAME } from '@/i18n';
+import { getLocalPlayback, onLocalPlayback } from '@/providers/local-playback';
 import { getSongControls } from '@/providers/song-controls';
 import {
   registerCallback,
@@ -105,7 +106,16 @@ export function registerMPRIS(win: BrowserWindow) {
 
     const player = setupMPRIS();
 
+    const localTrackId = (id: string) => `Track/local_${correctId(id)}`;
     const seekTo = (event: Position) => {
+      const local = getLocalPlayback();
+      if (local) {
+        if (event.trackId.endsWith(localTrackId(local.id))) {
+          win.webContents.send('peard:seek-to', microToSec(event.position ?? 0));
+          player.setPosition(event.position ?? 0);
+        }
+        return;
+      }
       if (
         currentSongInfo?.videoId &&
         event.trackId.endsWith(correctId(currentSongInfo.videoId))
@@ -317,7 +327,39 @@ export function registerMPRIS(win: BrowserWindow) {
       }
     });
 
-    registerCallback((songInfo: SongInfo, event) => {
+    let localShown = '';
+    onLocalPlayback((song) => {
+      if (!song) {
+        localShown = '';
+        if (currentSongInfo) showYoutube(currentSongInfo);
+        return;
+      }
+      if (localShown !== `${song.id}:${song.duration}`) {
+        localShown = `${song.id}:${song.duration}`;
+        player.metadata = {
+          'mpris:length': secToMicro(song.duration),
+          'mpris:trackid': player.objectPath(localTrackId(song.id)),
+          'xesam:title': song.title,
+          'xesam:artist': [song.artist],
+          ...(song.album ? { 'xesam:album': song.album } : undefined),
+        };
+        player.canGoNext = true;
+        player.canGoPrevious = true;
+      }
+      player.setPosition(secToMicro(song.elapsed));
+      player.setPlaybackStatus(
+        song.paused
+          ? MprisPlayer.PLAYBACK_STATUS_PAUSED
+          : MprisPlayer.PLAYBACK_STATUS_PLAYING,
+      );
+    });
+
+    const onYoutubeSong = (songInfo: SongInfo, event: SongInfoEvent) => {
+      // Mientras manda lo local, YouTube (en pausa) no se muestra.
+      if (getLocalPlayback()) {
+        if (event !== SongInfoEvent.TimeChanged) currentSongInfo = songInfo;
+        return;
+      }
       if (event === SongInfoEvent.TimeChanged) {
         player.setPosition(secToMicro(songInfo.elapsedSeconds ?? 0));
         return;
@@ -355,7 +397,10 @@ export function registerMPRIS(win: BrowserWindow) {
         );
       }
       requestQueueInformation();
-    });
+    };
+    const showYoutube = (songInfo: SongInfo) =>
+      onYoutubeSong(songInfo, SongInfoEvent.VideoSrcChanged);
+    registerCallback(onYoutubeSong);
   } catch (error) {
     console.error(LoggerPrefix, 'Error in MPRIS');
     console.trace(error);

@@ -1,6 +1,7 @@
 import { Notification } from 'electron';
 import is from 'electron-is';
 
+import { onLocalPlayback } from '@/providers/local-playback';
 import {
   registerCallback,
   type SongInfo,
@@ -15,12 +16,14 @@ import type { BackendContext } from '@/types/contexts';
 
 let config: NotificationsPluginConfig;
 
-const notify = (info: SongInfo) => {
+const notify = (
+  info: Pick<SongInfo, 'title' | 'artist'> & Partial<SongInfo>,
+) => {
   // Send the notification
   const currentNotification = new Notification({
     title: info.title || 'Playing',
     body: info.artist,
-    icon: notificationImage(info, config),
+    icon: notificationImage(info as SongInfo, config),
     silent: true,
     urgency: config.urgency,
   });
@@ -32,6 +35,24 @@ const notify = (info: SongInfo) => {
 const setup = () => {
   let oldNotification: Notification;
   let currentUrl: string | undefined;
+  let localPaused = false;
+
+  onLocalPlayback((song) => {
+    if (!song) {
+      localPaused = false;
+      return;
+    }
+    const resumed = localPaused && !song.paused;
+    localPaused = song.paused;
+    const url = `local:${song.id}`;
+    if (song.paused || (url === currentUrl && !(resumed && config.unpauseNotification)))
+      return;
+    oldNotification?.close();
+    currentUrl = url;
+    setTimeout(() => {
+      oldNotification = notify({ title: song.title, artist: song.artist });
+    }, 10);
+  });
 
   registerCallback((songInfo: SongInfo, event) => {
     if (

@@ -3,6 +3,7 @@ import { createPlugin } from '@/utils';
 
 import { backend } from './backend';
 import { preload } from './preload';
+import { renderer } from './renderer';
 
 export default createPlugin({
   name: () => t('plugins.local-music.name'),
@@ -11,4 +12,5 @@ export default createPlugin({
   config: { enabled: true },
   backend,
   preload,
+  renderer,
 });

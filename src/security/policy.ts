@@ -10,6 +10,7 @@ import {
   LOCAL_PAGE,
   LOCAL_STATE,
   LOCAL_CHANGED,
+  LOCAL_PLAYBACK,
 } from '../plugins/local-music/channels';
 import {
   VIDEO_SURFACE_AUXILIARY_STATE,
@@ -96,6 +97,7 @@ export function isTrustedIpcSenderUrl(
 }
 
 const SEND_CHANNELS = new Set<string>([
+  LOCAL_PLAYBACK,
   // renderer.ts
   'peard:get-queue-response',
   'peard:get-shuffle-response',

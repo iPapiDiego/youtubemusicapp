@@ -11,6 +11,7 @@ export interface PresenceService {
   connect(showErrorDialog: boolean): void;
   isConnected(): boolean;
   updateActivity(songInfo: SongInfo): void;
+  clearActivity?(): void;
   cleanup(): void;
 }
 
@@ -22,6 +23,11 @@ export interface PresenceDeps {
     register(callback: SongInfoCallback): void;
     unregister(callback: SongInfoCallback): void;
     current: () => SongInfo | null;
+  };
+  /** Música local: mientras suena, sustituye a la canción de YouTube. */
+  local?: {
+    current: () => SongInfo | null;
+    subscribe(listener: () => void): () => void;
   };
   app: {
     on(event: 'before-quit', listener: () => void): void;
@@ -69,10 +75,11 @@ export const createPresenceLifecycle = () => {
       );
     }
 
-    const { service, songs, app } = deps;
+    const { service, songs, app, local } = deps;
+    const source = () => local?.current() ?? songs.current();
     let lastTimeUpdateSent = 0;
     const onSong: SongInfoCallback = (songInfo, event) => {
-      if (!service.isConnected()) return;
+      if (!service.isConnected() || local?.current()) return;
 
       const now = Date.now();
       if (
@@ -84,18 +91,37 @@ export const createPresenceLifecycle = () => {
       }
     };
     const onQuit = () => service.cleanup();
+    let localKey = '';
+    let lastLocalSent = 0;
+    let unsubscribeLocal: (() => void) | undefined;
+    const onLocal = () => {
+      if (!service.isConnected()) return;
+      const song = local?.current();
+      const key = song ? `${song.songDuration}:${String(song.isPaused)}` : '';
+      const now = Date.now();
+      if (key === localKey && now - lastLocalSent <= TIME_UPDATE_DEBOUNCE_MS)
+        return;
+      localKey = key;
+      lastLocalSent = now;
+      // Al volver se restaura la de YouTube.
+      const shown = song ?? songs.current();
+      if (shown) service.updateActivity(shown);
+      else service.clearActivity?.();
+    };
 
     app.on('before-quit', onQuit);
     teardown = () => {
       songs.unregister(onSong);
+      unsubscribeLocal?.();
       app.off('before-quit', onQuit);
       service.cleanup();
     };
 
     if (!deps.enabled) return;
 
-    service.songSource = songs.current;
+    service.songSource = source;
     songs.register(onSong);
+    unsubscribeLocal = local?.subscribe(onLocal);
     service.connect(deps.showErrorDialog);
     // Con una canción en curso el reproductor ya cargó y no volverá a avisar.
     if (songs.current()) send(SETUP_TIME_LISTENER);

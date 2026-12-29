@@ -35,6 +35,7 @@ type LineState = {
   entries: LineEntry[];
   effectsBus: GainNode | null;
   auxFeedActive: boolean;
+  aux?: { node: AudioNode; target: AudioNode | null };
 };
 
 const lineStates = new WeakMap<MediaElementAudioSourceNode, LineState>();
@@ -48,6 +49,24 @@ const isAudioLineSegment = (entry: AudioLineEntry): entry is AudioLineSegment =>
 
 const normalizeEntry = (entry: AudioLineEntry): AudioLineSegment =>
   isAudioLineSegment(entry) ? entry : { input: entry, output: entry };
+
+// La entrada auxiliar (música local) se engancha tras el crossfade: pasa por
+// tono, ecualizador y compresor y sigue hasta la salida como el resto.
+const routeAux = (context: AudioContext, state: LineState): void => {
+  const aux = state.aux;
+  if (!aux) return;
+  const target =
+    state.entries.find((item) => item.priority >= AUDIO_LINE_PRIORITY.pitchShift)
+      ?.segment.input ?? context.destination;
+  if (target === aux.target) return;
+  try {
+    aux.node.connect(target);
+    if (aux.target) aux.node.disconnect(aux.target);
+    aux.target = target;
+  } catch {
+    // contexto cerrado
+  }
+};
 
 const getState = (source: MediaElementAudioSourceNode): LineState => {
   let state = lineStates.get(source);
@@ -78,7 +97,7 @@ export const getOrCreateMediaSource = (
   return source;
 };
 
-export const insertLineNode = (
+const insertEntry = (
   context: AudioContext,
   source: MediaElementAudioSourceNode,
   id: string,
@@ -136,8 +155,8 @@ export const insertLineNode = (
 
     const existing = state.entries[existingIndex];
     if (existing.priority !== priority) {
-      if (!removeLineNode(context, source, id)) return false;
-      return insertLineNode(context, source, id, segment, priority);
+      if (!removeEntry(context, source, id)) return false;
+      return insertEntry(context, source, id, segment, priority);
     }
 
     const oldSegment = existing.segment;
@@ -198,7 +217,7 @@ export const insertLineNode = (
   }
 };
 
-export const removeLineNode = (
+const removeEntry = (
   context: AudioContext,
   source: MediaElementAudioSourceNode,
   id: string,
@@ -236,6 +255,50 @@ export const removeLineNode = (
     state.effectsBus = null;
   }
   return true;
+};
+
+export const insertLineNode = (
+  context: AudioContext,
+  source: MediaElementAudioSourceNode,
+  id: string,
+  entry: AudioLineEntry,
+  priority: number = DEFAULT_LINE_PRIORITY,
+): boolean => {
+  const inserted = insertEntry(context, source, id, entry, priority);
+  const state = lineStates.get(source);
+  if (state) routeAux(context, state);
+  return inserted;
+};
+
+export const removeLineNode = (
+  context: AudioContext,
+  source: MediaElementAudioSourceNode,
+  id: string,
+): boolean => {
+  const removed = removeEntry(context, source, id);
+  const state = lineStates.get(source);
+  if (state) routeAux(context, state);
+  return removed;
+};
+
+/** Conecta (o quita, con `null`) una segunda fuente a la cadena de efectos. */
+export const setAuxInput = (
+  context: AudioContext,
+  source: MediaElementAudioSourceNode,
+  node: AudioNode | null,
+): void => {
+  const state = getState(source);
+  if (state.aux && state.aux.node !== node) {
+    try {
+      if (state.aux.target) state.aux.node.disconnect(state.aux.target);
+    } catch {
+      // ya estaba suelta
+    }
+    state.aux = undefined;
+  }
+  if (!node) return;
+  state.aux ??= { node, target: null };
+  routeAux(context, state);
 };
 
 /**

@@ -9,12 +9,17 @@ import { APPLICATION_NAME, t } from '@/i18n';
 
 import * as config from './config';
 import { restart } from './providers/app-controls';
+import { getLocalPlayback, onLocalPlayback } from './providers/local-playback';
 import {
   hideMainWindow,
   showMainWindow,
 } from './providers/main-window-visibility';
 import { getSongControls } from './providers/song-controls';
-import { registerCallback, SongInfoEvent } from './providers/song-info';
+import {
+  getCurrentSongInfo,
+  registerCallback,
+  SongInfoEvent,
+} from './providers/song-info';
 
 import type { MenuTemplate } from './menu';
 
@@ -134,24 +139,35 @@ export const setUpTray = (app: Electron.App, win: Electron.BrowserWindow) => {
   const trayMenu = Menu.buildFromTemplate(template);
   tray.setContextMenu(trayMenu);
 
+  const show = (title: string, artist: string, paused: boolean) => {
+    if (!tray) return;
+    tray.setToolTip(
+      t('main.tray.tooltip.with-song-info', {
+        artist,
+        title,
+        applicationName: APPLICATION_NAME,
+      }),
+    );
+    tray.setImage(paused ? pausedTrayIcon : defaultTrayIcon);
+  };
+
   registerCallback((songInfo, event) => {
-    if (event === SongInfoEvent.TimeChanged) return;
+    if (event === SongInfoEvent.TimeChanged || getLocalPlayback()) return;
 
-    if (tray) {
-      if (typeof songInfo.isPaused === 'undefined') {
-        tray.setImage(defaultTrayIcon);
-        return;
-      }
-
-      tray.setToolTip(
-        t('main.tray.tooltip.with-song-info', {
-          artist: songInfo.artist,
-          title: songInfo.title,
-          applicationName: APPLICATION_NAME,
-        }),
-      );
-
-      tray.setImage(songInfo.isPaused ? pausedTrayIcon : defaultTrayIcon);
+    if (typeof songInfo.isPaused === 'undefined') {
+      tray?.setImage(defaultTrayIcon);
+      return;
     }
+    show(songInfo.title, songInfo.artist, songInfo.isPaused);
+  });
+
+  let shown = '';
+  onLocalPlayback((song) => {
+    const key = song ? `${song.id}:${String(song.paused)}` : '';
+    if (key === shown) return;
+    shown = key;
+    const youtube = getCurrentSongInfo();
+    if (song) show(song.title, song.artist, song.paused);
+    else if (youtube) show(youtube.title, youtube.artist, youtube.isPaused !== false);
   });
 };

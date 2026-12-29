@@ -205,8 +205,51 @@ export interface LocalMusicApi {
   subscribe(listener: (state: LocalLibraryState) => void): () => void;
 }
 
+export type LocalPlayerWarning =
+  | 'skipped'
+  | 'none-playable'
+  | 'unavailable'
+  | 'youtube-not-paused';
+
+export interface LocalPlayerState {
+  owner: PlaybackSource;
+  /** Esperando a que YouTube quede en pausa. */
+  waiting: boolean;
+  track: LocalTrack | null;
+  paused: boolean;
+  currentTime: number;
+  duration: number;
+  shuffle: boolean;
+  repeat: RepeatMode;
+  queue: LocalTrack[];
+  warning: LocalPlayerWarning | null;
+}
+
+/** API de reproducción para la vista (mundo principal de la página). */
+export interface LocalMusicPlayerApi {
+  play(
+    tracks: LocalTrack[],
+    startId?: string,
+    options?: { shuffle?: boolean; repeat?: RepeatMode },
+  ): void;
+  toggle(): void;
+  pause(): void;
+  resume(): void;
+  next(): void;
+  previous(): void;
+  seekTo(seconds: number): void;
+  setShuffle(value?: boolean): void;
+  setRepeat(mode: RepeatMode): void;
+  stop(): void;
+  state(): LocalPlayerState;
+  subscribe(listener: (state: LocalPlayerState) => void): () => void;
+  /** Carátula ya cargada o `null`; nunca más de 3 peticiones a la vez. */
+  loadCover(id: string): Promise<HTMLImageElement | null>;
+}
+
 declare global {
   interface Window {
     localMusic?: LocalMusicApi;
+    localMusicPlayer?: LocalMusicPlayerApi;
   }
 }

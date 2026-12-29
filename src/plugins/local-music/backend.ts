@@ -2,10 +2,13 @@ import path from 'node:path';
 
 import { app, dialog, type BrowserWindow } from 'electron';
 
+import { setLocalPlayback } from '@/providers/local-playback';
+
 import {
   LOCAL_CHANGED,
   LOCAL_CHOOSE,
   LOCAL_PAGE,
+  LOCAL_PLAYBACK,
   LOCAL_REMOVE,
   LOCAL_SCAN,
   LOCAL_STATE,
@@ -21,6 +24,7 @@ let service: LocalMusicService | undefined;
 let protocolHandler: ReturnType<typeof createLimitedProtocol> | undefined;
 let focusWindow: BrowserWindow | undefined;
 let registeredProtocol: Electron.Protocol | undefined;
+const onNavigate = () => setLocalPlayback(null);
 const onFocus = () => {
   service?.checkAvailability().catch(() => undefined);
 };
@@ -53,6 +57,9 @@ export const backend = {
       registered = true;
       focusWindow = window;
       window.on('focus', onFocus);
+      // Recargar la página deja de sonar lo local.
+      window.webContents.on('did-navigate', onNavigate);
+      ipc.on(LOCAL_PLAYBACK, (song: unknown) => setLocalPlayback(song));
       const safe =
         <T extends unknown[], R>(fn: (...args: T) => R) =>
         async (...args: T): Promise<Awaited<R>> => {
@@ -93,6 +100,8 @@ export const backend = {
       );
       await next.start();
     } catch {
+      if (!window.isDestroyed())
+        window.webContents?.off('did-navigate', onNavigate);
       window.off('focus', onFocus);
       if (registered) registeredProtocol?.unhandle('glassy-local');
       registeredProtocol = undefined;
@@ -105,6 +114,9 @@ export const backend = {
     }
   },
   async stop() {
+    setLocalPlayback(null);
+    if (focusWindow && !focusWindow.isDestroyed())
+      focusWindow.webContents.off('did-navigate', onNavigate);
     focusWindow?.off('focus', onFocus);
     focusWindow = undefined;
     registeredProtocol?.unhandle('glassy-local');

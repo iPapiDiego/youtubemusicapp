@@ -127,8 +127,12 @@ export class DiscordService {
       details: sanitizeActivityText(
         songInfo.alternativeTitle ?? songInfo.title,
       ), // Song title
-      detailsUrl: songInfo.url ?? undefined,
-      state: sanitizeActivityText(songInfo.tags?.at(0) ?? songInfo.artist), // Artist name
+      detailsUrl: songInfo.url || undefined,
+      // Sin artista (música local) no se envía la línea.
+      state:
+        songInfo.tags?.at(0) || songInfo.artist
+          ? sanitizeActivityText(songInfo.tags?.at(0) ?? songInfo.artist) // Artist name
+          : undefined,
       stateUrl: songInfo.artistUrl,
       largeImageKey: songInfo.imageSrc ?? undefined,
       largeImageText: songInfo.album

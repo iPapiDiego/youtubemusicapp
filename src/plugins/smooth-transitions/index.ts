@@ -1,4 +1,8 @@
 import { t } from '@/i18n';
+import {
+  LOCAL_AUDIO_ATTR,
+  LOCAL_AUDIO_EVENT,
+} from '@/providers/local-transport';
 import { VIDEO_SURFACE_DETACHED_ATTR } from '@/providers/video-surface-channels';
 import { createPlugin } from '@/utils';
 import {
@@ -274,7 +278,11 @@ function createGainFader(
   const CURVE_LENGTH = 32;
   const EASE_EXPONENT = 0.6;
 
-  const rampTo = (target: number, durationMs: number, onDone?: () => void) => {
+  const rampTo = (requested: number, durationMs: number, onDone?: () => void) => {
+    // La música local pasa por esta ganancia: con ella sonando no se atenúa.
+    const target = document.documentElement.hasAttribute(LOCAL_AUDIO_ATTR)
+      ? 1
+      : requested;
     if (rampTimeout !== null) {
       window.clearTimeout(rampTimeout);
       rampTimeout = null;
@@ -324,11 +332,17 @@ function createGainFader(
     }, safeDurationMs);
   };
 
+  const onLocalMusic = () => {
+    if (document.documentElement.hasAttribute(LOCAL_AUDIO_ATTR)) rampTo(1, 50);
+  };
+  document.addEventListener(LOCAL_AUDIO_EVENT, onLocalMusic);
+
   return {
     get: () => gainNode.gain.value,
     target: () => targetValue,
     rampTo,
     dispose() {
+      document.removeEventListener(LOCAL_AUDIO_EVENT, onLocalMusic);
       if (rampTimeout !== null) {
         window.clearTimeout(rampTimeout);
         rampTimeout = null;
