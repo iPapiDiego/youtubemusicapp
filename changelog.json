@@ -4,6 +4,29 @@
   "updatedAt": "2026-12-29",
   "entries": [
     {
+      "version": "4.9.0",
+      "tag": "release",
+      "intro": "Tu propia música, dentro de la app: carpetas como listas, carátulas y reproductor igual que en YouTube Music.",
+      "sections": [
+        {
+          "title": "✨ Novedades",
+          "items": [
+            "Música local: añade carpetas de tu equipo desde «Música local», en el menú lateral. Los archivos solo se leen, no se copian ni se modifican.",
+            "Cada carpeta es una lista con su portada, y «Todas las canciones» las reúne.",
+            "La música local tiene carátulas, fondo animado, cola, búsqueda y orden por título, artista o álbum.",
+            "Reproduce MP3, M4A, FLAC, WAV, OGG, OPUS, WMA, ALAC, AIFF y APE. Los archivos con protección anticopia no se pueden abrir.",
+            "Discord muestra el título, el artista y la carátula de la música local. Para encontrar la carátula se envían el título y el artista a Apple; se puede apagar en el menú del plugin de Discord."
+          ]
+        },
+        {
+          "title": "📜 Otros cambios",
+          "items": [
+            "La app incluye un conversor de audio propio y pequeño (FFmpeg, licencia LGPL) para los formatos que el reproductor no abre por sí solo."
+          ]
+        }
+      ]
+    },
+    {
       "version": "4.8.0",
       "tag": "release",
       "intro": "Las listas se actualizan solas, Crossfade ya no repite ni corta canciones y la app es más segura.",
