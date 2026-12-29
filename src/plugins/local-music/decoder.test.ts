@@ -4,7 +4,13 @@ import path from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
-import { aiff, fakeBinary, protectedWma, silentApe } from './formats-fixtures';
+import {
+  aiff,
+  canEncode,
+  fakeBinary,
+  protectedWma,
+  silentApe,
+} from './formats-fixtures';
 import { load, m4a, mp3, put, snapshot, tempDir, wav } from './test-fixtures';
 
 import type { DecoderModule, DecoderOptions } from './decoder';
@@ -262,10 +268,7 @@ test.describe('decoder con FFmpeg real', () => {
   });
 
   test('F1 y F2: WMA y ALAC se decodifican', async () => {
-    const encoders = execFileSync(REAL!, ['-hide_banner', '-encoders'], {
-      encoding: 'utf8',
-    });
-    test.skip(!encoders.includes('wmav2'), 'FFmpeg sin codificadores');
+    test.skip(!canEncode(REAL), 'FFmpeg sin codificadores');
     const { decoder, root } = await setup();
     for (const [name, codec] of [
       ['a.wma', 'wmav2'],

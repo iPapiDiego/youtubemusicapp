@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
-import { silentApe } from './formats-fixtures';
+import { canEncode, silentApe } from './formats-fixtures';
 import { load, m4a, put, tempDir } from './test-fixtures';
 
 import type { LibraryModule } from './types';
@@ -13,8 +13,8 @@ import type { LibraryModule } from './types';
 test('F1 y F6: escanea formatos adicionales sin modificar originales', async () => {
   const ffmpeg = process.env.LOCAL_MUSIC_TEST_FFMPEG;
   test.skip(
-    !ffmpeg,
-    'Definir LOCAL_MUSIC_TEST_FFMPEG para generar muestras locales',
+    !canEncode(ffmpeg),
+    'LOCAL_MUSIC_TEST_FFMPEG debe poder generar muestras locales',
   );
   const root = await tempDir();
   const formats = [
@@ -81,8 +81,8 @@ test('F1: el formato sale del contenido (APE, AAC frente a ALAC)', async () => {
 test('F1: ALAC y WMA con otra extensión se reconocen', async () => {
   const ffmpeg = process.env.LOCAL_MUSIC_TEST_FFMPEG;
   test.skip(
-    !ffmpeg,
-    'Definir LOCAL_MUSIC_TEST_FFMPEG para generar muestras locales',
+    !canEncode(ffmpeg),
+    'LOCAL_MUSIC_TEST_FFMPEG debe poder generar muestras locales',
   );
   const root = await tempDir();
   for (const [name, codec, container] of [

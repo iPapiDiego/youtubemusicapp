@@ -1,4 +1,5 @@
 // Ayudas solo para las pruebas: AIFF, APE y WMA protegido generados en código.
+import { execFileSync } from 'node:child_process';
 import { chmod, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -102,6 +103,12 @@ export const protectedWma = () => {
 };
 
 /** Sustituto de FFmpeg: un guion de sh, sin shell intermedia al lanzarlo. */
+export const canEncode = (ffmpeg: string | undefined) =>
+  Boolean(ffmpeg) &&
+  execFileSync(ffmpeg!, ['-hide_banner', '-encoders'], {
+    encoding: 'utf8',
+  }).includes('wmav2');
+
 export const fakeBinary = async (body: string) => {
   const file = path.join(await tempDir(), 'ffmpeg');
   await writeFile(file, `#!/bin/sh\n${body}\n`);

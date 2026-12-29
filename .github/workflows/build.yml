@@ -53,6 +53,26 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
 
+      # FFmpeg de la música local, compilado desde las fuentes oficiales y
+      # reutilizado mientras no cambie la receta.
+      - name: Cache FFmpeg
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: vendor/ffmpeg
+          key: ffmpeg-${{ matrix.os }}-${{ hashFiles('scripts/build-ffmpeg.sh', 'tooling/check-ffmpeg.mjs') }}
+
+      - name: Build FFmpeg for macOS
+        if: startsWith(matrix.os, 'macos')
+        run: |
+          bash scripts/build-ffmpeg.sh mac arm64 x64
+          echo "LOCAL_MUSIC_TEST_FFMPEG=$PWD/vendor/ffmpeg/mac-arm64/ffmpeg" >> "$GITHUB_ENV"
+
+      - name: Build FFmpeg for Linux
+        if: startsWith(matrix.os, 'ubuntu')
+        run: |
+          bash scripts/build-ffmpeg.sh linux x64
+          echo "LOCAL_MUSIC_TEST_FFMPEG=$PWD/vendor/ffmpeg/linux-x64/ffmpeg" >> "$GITHUB_ENV"
+
       - name: Unit tests
         run: pnpm exec playwright test src tests/player-page-intent.test.ts
 

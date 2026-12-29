@@ -28,6 +28,7 @@ build_log.txt
 
 .kilo
 .perf
+/vendor/
 .commandcode/
 .pipeline/
 test-results/

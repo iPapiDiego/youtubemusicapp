@@ -15,6 +15,7 @@ if [ -z "${SMOKE_IN_SESSION:-}" ]; then
   exec dbus-run-session -- xvfb-run -a bash "$0" "$@"
 fi
 
+SCRIPTS=$(cd "$(dirname "$0")" && pwd)
 PACK=$(cd "${1:-pack}" && pwd)
 LOGS=${SMOKE_LOG_DIR:-$(mktemp -d)}
 WORK=$(mktemp -d)
@@ -155,9 +156,46 @@ second() {
   echo "OK $name: el segundo proceso salió y el primero sigue vivo"
 }
 
+# Una carpeta de música ya elegida: al arrancar, el worker la tiene que escanear.
+seed_music() {
+  local profile=$1 music=$WORK/musica
+  mkdir -p "$profile" "$music"
+  node "$WORK/wav.mjs" "$music/humo.wav"
+  printf '{"version":1,"folders":[{"id":"humo000000000000000000","path":"%s"}]}' "$music" \
+    >"$profile/local-music-folders.json"
+}
+
+cat >"$WORK/wav.mjs" <<'EOF'
+import { writeFileSync } from 'node:fs';
+const wav = Buffer.alloc(44 + 800);
+wav.write('RIFF', 0);
+wav.writeUInt32LE(wav.length - 8, 4);
+wav.write('WAVEfmt ', 8);
+wav.writeUInt32LE(16, 16);
+wav.writeUInt16LE(1, 20);
+wav.writeUInt16LE(1, 22);
+wav.writeUInt32LE(8000, 24);
+wav.writeUInt32LE(16000, 28);
+wav.writeUInt16LE(2, 32);
+wav.writeUInt16LE(16, 34);
+wav.write('data', 36);
+wav.writeUInt32LE(800, 40);
+writeFileSync(process.argv[2], wav);
+EOF
+
+# check_ffmpeg <formato> <carpeta resources>: arranca, decodifica y es LGPL.
+check_ffmpeg() {
+  node "$SCRIPTS/../tooling/check-ffmpeg.mjs" "$2/ffmpeg/ffmpeg" linux x64 ||
+    fail "$1: el FFmpeg del paquete no pasa la comprobación"
+}
+
 exercise() {
   local format=$1 bin=$2
+  seed_music "$WORK/$format-limpio"
   start "$format-limpio" "$bin" 30
+  grep -q '"humo"' "$PROFILE/local-music-index.json" 2>/dev/null ||
+    fail "$format: el worker de escaneo de música local no arrancó"
+  echo "OK $format: el escaneo de música local funciona"
   stop
   start "$format-enlace" "$bin" 15 'youtubemusic://pause'
   second "$format-segundo" "$bin" 'youtubemusic://pause'
@@ -188,6 +226,7 @@ sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$deb" >"$LOGS/apt.log" 2
 desktop=$(dpkg -L "$BIN_NAME" | grep '^/usr/share/applications/.*\.desktop$')
 check_desktop "$desktop" deb
 installed=$(dpkg -L "$BIN_NAME" | grep "/$BIN_NAME$" | grep '^/opt/')
+check_ffmpeg deb "$(dirname "$installed")/resources"
 exercise deb "$installed"
 
 echo '== AppImage =='
@@ -199,7 +238,16 @@ if ! userns=$(unshare -Ur true 2>&1); then
   echo "::warning::En un Ubuntu 24.04+ de serie la AppImage arranca SIN sandbox (su AppRun añade --no-sandbox). Error: $userns"
   sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 fi
+(cd "$WORK" && "$appimage" --appimage-extract 'resources/ffmpeg/*' >/dev/null)
+check_ffmpeg appimage "$WORK/squashfs-root/resources"
 exercise appimage "$appimage"
+
+echo '== tar.gz =='
+mkdir "$WORK/targz"
+tar -xzf "$PACK/YouTube-Music-linux-x64.tar.gz" -C "$WORK/targz"
+packed=$(find "$WORK/targz" -type d -path '*/resources/ffmpeg' -print -quit)
+[ -n "$packed" ] || fail 'tar.gz: falta resources/ffmpeg'
+check_ffmpeg tar.gz "$(dirname "$packed")"
 
 echo '== rpm =='
 rpm="$PACK/YouTube-Music-x86_64.rpm"
@@ -210,4 +258,5 @@ mkdir "$WORK/rpm"
 rpm2cpio "$rpm" | (cd "$WORK/rpm" && cpio -idm --quiet)
 [ -x "$WORK/rpm/opt/YouTube Music/$BIN_NAME" ] || fail 'rpm: el binario no es ejecutable'
 check_desktop "$WORK/rpm$entry" rpm
+check_ffmpeg rpm "$WORK/rpm/opt/YouTube Music/resources"
 echo 'OK rpm: binario y .desktop con MimeType'

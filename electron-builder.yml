@@ -26,6 +26,8 @@ files:
   - '!assets/**/.DS_Store'
 asarUnpack:
   - assets
+# Comprueba el FFmpeg de la música local en cada paquete.
+afterPack: tooling/after-pack.mjs
 protocols:
   - name: YouTube Music
     schemes:
@@ -40,6 +42,9 @@ mac:
         - "**/*"
         - "!**/.DS_Store"
         - "!ydp{,/**/*}"
+    # scripts/build-ffmpeg.sh: binario, licencia LGPL y configuración.
+    - from: "vendor/ffmpeg/${os}-${arch}"
+      to: "ffmpeg"
   target:
     - target: dmg
       arch:
@@ -72,6 +77,9 @@ linux:
         - "**/*"
         - "!**/.DS_Store"
         - "!ydp{,/**/*}"
+    # scripts/build-ffmpeg.sh: binario, licencia LGPL y configuración.
+    - from: "vendor/ffmpeg/${os}-${arch}"
+      to: "ffmpeg"
   icon: assets/generated/icons/png
   category: AudioVideo
   syncDesktopName: true
