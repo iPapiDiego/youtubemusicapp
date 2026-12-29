@@ -44,9 +44,13 @@ export const scanFolders = async (
   options: ScanOptions = {},
 ): Promise<LibraryIndex> => {
   const previous = options.previous ?? { version: 1, entries: [] };
+  // Por ruta completa: la misma canción conserva su id aunque cambie de raíz.
   const old = new Map(
-    previous.entries.map((e) => [`${e.root}\0${e.relativePath}`, e]),
+    previous.entries.map((e) => [path.join(e.root, e.relativePath), e]),
   );
+  const all = new Set(roots);
+  const unreadable: string[] = [];
+  const empty: string[] = [];
   const entries: IndexEntry[] = [];
   let batch: LocalTrack[] = [];
   const deliver = () => {
@@ -58,18 +62,20 @@ export const scanFolders = async (
     batch.push(publicTrack(entry));
     if (batch.length >= 250) deliver();
   };
-  for (const root of new Set(roots)) {
+  for (const root of all) {
     if (options.signal?.aborted) return previous;
     const start = entries.length;
     const directories = [''];
-    let failed = false;
+    // Rutas relativas que no se pudieron leer; '' es la raíz entera.
+    const failed: string[] = [];
+    let items = 0;
     try {
       const info = await lstat(root);
       if (!info.isDirectory() || info.isSymbolicLink())
         throw new Error('Unavailable');
     } catch {
       directories.length = 0;
-      failed = true;
+      failed.push('');
     }
     while (directories.length && !options.signal?.aborted) {
       const relativeDir = directories.pop()!;
@@ -77,10 +83,14 @@ export const scanFolders = async (
         const dir = await opendir(path.join(root, relativeDir));
         for await (const item of dir) {
           if (options.signal?.aborted) break;
-          if (item.name.startsWith('.') || item.isSymbolicLink()) continue;
+          if (item.name.startsWith('.')) continue;
+          items++;
+          if (item.isSymbolicLink()) continue;
           const relativePath = path.join(relativeDir, item.name);
           if (item.isDirectory()) {
-            directories.push(relativePath);
+            // Una carpeta elegida dentro de otra la recorre solo ella.
+            if (!all.has(path.join(root, relativePath)))
+              directories.push(relativePath);
             continue;
           }
           if (!item.isFile()) continue;
@@ -91,14 +101,19 @@ export const scanFolders = async (
             const file = path.join(root, relativePath);
             const info = await lstat(file);
             if (!info.isFile() || info.isSymbolicLink()) continue;
-            const prior = old.get(`${root}\0${relativePath}`);
+            const prior = old.get(file);
             if (
               prior &&
               prior.available &&
               info.size === prior.size &&
               info.mtimeMs === prior.mtimeMs
             ) {
-              add({ ...prior, available: info.size > 0 });
+              add({
+                ...prior,
+                root,
+                relativePath,
+                available: info.size > 0,
+              });
               continue;
             }
             let title = path.basename(item.name, path.extname(item.name));
@@ -146,21 +161,40 @@ export const scanFolders = async (
               mtimeMs: info.mtimeMs,
             });
           } catch {
-            failed = true;
+            failed.push(relativePath);
           }
         }
-      } catch {
-        failed = true;
+      } catch (error) {
+        failed.push(relativeDir);
+        const { code } = error as NodeJS.ErrnoException;
+        if (!relativeDir && (code === 'EACCES' || code === 'EPERM'))
+          unreadable.push(root);
       }
     }
-    if (failed) {
+    if (failed.length) {
       const seen = new Set(entries.slice(start).map((e) => e.relativePath));
+      const lost = ({ relativePath }: IndexEntry) =>
+        failed.some(
+          (part) =>
+            !part ||
+            relativePath === part ||
+            relativePath.startsWith(`${part}${path.sep}`),
+        );
       for (const entry of previous.entries)
-        if (entry.root === root && !seen.has(entry.relativePath))
+        if (
+          entry.root === root &&
+          !seen.has(entry.relativePath) &&
+          lost(entry)
+        )
           add({ ...entry, available: false });
-    }
+    } else if (!items) empty.push(root);
   }
   if (options.signal?.aborted) return previous;
   deliver();
-  return { version: 1, entries };
+  return {
+    version: 1,
+    entries,
+    ...(unreadable.length ? { unreadable } : undefined),
+    ...(empty.length ? { empty } : undefined),
+  };
 };

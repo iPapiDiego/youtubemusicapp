@@ -75,6 +75,9 @@ export class LocalMusicService {
   private warning: LocalLibraryState['warning'] = null;
   private persistenceFailed = false;
   private scanFailed = false;
+  private unreadable = new Set<string>();
+  /** El usuario pidió releer: las carpetas vacías ya se pueden purgar. */
+  private purgeEmpty = false;
   private pendingSave: Promise<void> = Promise.resolve();
   private mutations: Promise<void> = Promise.resolve();
   private retirement: Promise<void> = Promise.resolve();
@@ -106,6 +109,8 @@ export class LocalMusicService {
   }
   private availabilityWarning(): LocalLibraryState['warning'] {
     if (this.roots.some((root) => !root.available)) return 'folder-unavailable';
+    if (this.roots.some((root) => this.unreadable.has(root.path)))
+      return 'folder-unreadable';
     return this.persistenceFailed || this.scanFailed ? 'scan-failed' : null;
   }
   private saveCurrentIndex(): Promise<void> {
@@ -308,7 +313,8 @@ export class LocalMusicService {
     }
     return this.snapshot();
   }
-  rescan(): LocalLibraryState {
+  rescan(requestedByUser = false): LocalLibraryState {
+    if (requestedByUser) this.purgeEmpty = true;
     const generation = ++this.generation;
     const retired = this.retireWorker();
     this.scanFailed = false;
@@ -364,9 +370,27 @@ export class LocalMusicService {
               return;
             }
             if (message.type !== 'done' || !message.index) return;
+            const { entries, unreadable = [], empty = [] } = message.index;
+            this.unreadable = new Set(unreadable);
+            // Un montaje fijo desmontado queda como carpeta vacía: lo que
+            // había se conserva como no disponible hasta que el usuario relea.
+            const emptied = new Set(this.purgeEmpty ? [] : empty);
+            this.purgeEmpty = false;
+            const found = new Set(
+              entries.map((entry) =>
+                path.join(entry.root, entry.relativePath),
+              ),
+            );
+            const kept = data.previous.entries
+              .filter(
+                (entry) =>
+                  emptied.has(entry.root) &&
+                  !found.has(path.join(entry.root, entry.relativePath)),
+              )
+              .map((entry) => ({ ...entry, available: false }));
             this.index = {
               version: 1,
-              entries: [...message.index.entries, ...preserved],
+              entries: [...entries, ...kept, ...preserved],
             };
             this.worker = undefined;
             this.scanning = false;

@@ -14,6 +14,9 @@ export const createMediaSessionGuard = (session: MediaSession) => {
   const setHandler = session.setActionHandler.bind(session);
   const youtube: Handlers = {};
   let youtubeMetadata = metadata.get!.call(session) as MediaMetadata | null;
+  // Con metadata ya puesta, el plugin se activó en caliente: YouTube registró
+  // sus controles antes y no se pueden leer.
+  const late = youtubeMetadata !== null;
   let local = false;
   let localActions: MediaSessionAction[] = [];
 
@@ -60,10 +63,13 @@ export const createMediaSessionGuard = (session: MediaSession) => {
         }),
       );
     },
-    release() {
+    /** `fallback`: controles de YouTube si nunca se llegaron a ver. */
+    release(fallback: Handlers = {}) {
       if (!local) return;
       local = false;
-      for (const action of localActions) apply(action, youtube[action] ?? null);
+      for (const action of localActions)
+        if (!(action in youtube))
+          apply(action, (late && fallback[action]) || null);
       for (const action of Object.keys(youtube) as MediaSessionAction[])
         apply(action, youtube[action] ?? null);
       metadata.set!.call(session, youtubeMetadata);

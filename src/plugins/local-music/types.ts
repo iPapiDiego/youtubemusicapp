@@ -30,6 +30,10 @@ export interface IndexEntry extends LocalTrack {
 export interface LibraryIndex {
   version: 1;
   entries: IndexEntry[];
+  /** Solo en el resultado del escaneo: raíces sin permiso de lectura. */
+  unreadable?: string[];
+  /** Solo en el resultado del escaneo: raíces sin ningún elemento dentro. */
+  empty?: string[];
 }
 
 export interface ScanOptions {
@@ -184,7 +188,11 @@ export interface LocalFolder {
 export interface LocalLibraryState {
   folders: LocalFolder[];
   scanning: boolean;
-  warning: 'folder-unavailable' | 'scan-failed' | null;
+  warning:
+    | 'folder-unavailable'
+    | 'folder-unreadable'
+    | 'scan-failed'
+    | null;
 }
 export interface LocalLibraryQuery {
   offset?: number;

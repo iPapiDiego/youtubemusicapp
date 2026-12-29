@@ -9,6 +9,7 @@ import { APPLICATION_NAME, t } from '@/i18n';
 
 import * as config from './config';
 import { restart } from './providers/app-controls';
+import { followLocalDisplay } from './providers/local-display';
 import { getLocalPlayback, onLocalPlayback } from './providers/local-playback';
 import {
   hideMainWindow,
@@ -161,13 +162,17 @@ export const setUpTray = (app: Electron.App, win: Electron.BrowserWindow) => {
     show(songInfo.title, songInfo.artist, songInfo.isPaused);
   });
 
-  let shown = '';
-  onLocalPlayback((song) => {
-    const key = song ? `${song.id}:${String(song.paused)}` : '';
-    if (key === shown) return;
-    shown = key;
-    const youtube = getCurrentSongInfo();
-    if (song) show(song.title, song.artist, song.paused);
-    else if (youtube) show(youtube.title, youtube.artist, youtube.isPaused !== false);
+  followLocalDisplay({
+    subscribe: onLocalPlayback,
+    youtube: getCurrentSongInfo,
+    showLocal: (song) => show(song.title, song.artist, song.paused),
+    showYoutube: (song) =>
+      show(song.title, song.artist, song.isPaused !== false),
+    clear: () => {
+      tray?.setToolTip(
+        t('main.tray.tooltip.default', { applicationName: APPLICATION_NAME }),
+      );
+      tray?.setImage(defaultTrayIcon);
+    },
   });
 };

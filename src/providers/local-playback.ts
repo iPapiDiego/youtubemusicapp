@@ -11,6 +11,8 @@ export interface LocalNowPlaying {
   duration: number;
   elapsed: number;
   paused: boolean;
+  shuffle: boolean;
+  repeat: 'off' | 'all' | 'one';
 }
 
 type Listener = (song: LocalNowPlaying | null) => void;
@@ -38,6 +40,8 @@ export const parseLocalNowPlaying = (
     duration: seconds(song.duration),
     elapsed: seconds(song.elapsed),
     paused: song.paused === true,
+    shuffle: song.shuffle === true,
+    repeat: song.repeat === 'all' || song.repeat === 'one' ? song.repeat : 'off',
   };
 };
 

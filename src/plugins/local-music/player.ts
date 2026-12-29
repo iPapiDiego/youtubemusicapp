@@ -10,6 +10,11 @@ import { LOCAL_PLAYBACK } from './channels';
 import { createCoverLoader } from './cover-loader';
 import { createLocalEngine, type LocalEngine } from './engine';
 import { createMediaSessionGuard } from './media-session';
+import {
+  localKeyAction,
+  type LocalKeyAction,
+  type LocalKeyTarget,
+} from './shortcuts';
 
 import type { LocalPlayerState, LocalTrack } from './types';
 import type { MusicPlayer } from '@/types/music-player';
@@ -111,7 +116,15 @@ export const startPlayer = (api: MusicPlayer) => {
       } else {
         root.removeAttribute(LOCAL_AUDIO_ATTR);
         element.pause();
-        guard?.release();
+        guard?.release({
+          play: () => api.playVideo(),
+          pause: () => api.pauseVideo(),
+          previoustrack: () => api.previousVideo(),
+          nexttrack: () => api.nextVideo(),
+          seekbackward: (d) => api.seekBy(-(d.seekOffset ?? 10)),
+          seekforward: (d) => api.seekBy(d.seekOffset ?? 10),
+          seekto: (d) => api.seekTo(d.seekTime ?? 0),
+        });
       }
       document.dispatchEvent(new CustomEvent(LOCAL_AUDIO_EVENT));
     },
@@ -142,6 +155,8 @@ export const startPlayer = (api: MusicPlayer) => {
             duration: Math.round(state.duration),
             elapsed: Math.floor(state.currentTime),
             paused: state.paused,
+            shuffle: state.shuffle,
+            repeat: state.repeat,
           }
         : null;
     const serialized = JSON.stringify(payload);
@@ -172,27 +187,37 @@ export const startPlayer = (api: MusicPlayer) => {
 
   // Atajos propios de YouTube Music: mientras manda lo local no deben
   // despertar el vídeo.
+  const keyTarget = (element: EventTarget | null): LocalKeyTarget => {
+    if (!(element instanceof Element)) return 'none';
+    if (element.matches('button, a[href], summary, [role="button"]'))
+      return 'button';
+    if (element.matches('.lm-row')) return 'row';
+    return element.matches('[tabindex]:not([tabindex="-1"]), [role]')
+      ? 'other'
+      : 'none';
+  };
   const onKey = (event: KeyboardEvent) => {
     if (!activeLocalTransport() || isEditing(event.target)) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-    const actions: Record<string, () => void> = {
-      ' ': () => engine.toggle(),
-      ';': () => engine.toggle(),
-      'j': () => engine.next(),
-      'k': () => engine.previous(),
-      'n': () => event.shiftKey && engine.next(),
-      'p': () => event.shiftKey && engine.previous(),
-      'h': () => engine.seekBy(-10),
-      'l': () => engine.seekBy(10),
-      's': () => engine.setShuffle(),
-      'r': () => engine.cycleRepeat(),
-    };
-    const action = actions[key];
-    if (!action) return;
+    const name = localKeyAction(event.key, event.shiftKey, () =>
+      keyTarget(event.target),
+    );
+    if (!name) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (event.type === 'keydown' && !event.repeat) action();
+    if (event.type !== 'keydown' || event.repeat) return;
+    const actions: Record<LocalKeyAction, () => void> = {
+      toggle: () => engine.toggle(),
+      next: () => engine.next(),
+      previous: () => engine.previous(),
+      back: () => engine.seekBy(-10),
+      forward: () => engine.seekBy(10),
+      shuffle: () => engine.setShuffle(),
+      repeat: () => engine.cycleRepeat(),
+      click: () => (event.target as HTMLElement).click(),
+      swallow: () => {},
+    };
+    actions[name]();
   };
   for (const type of ['keydown', 'keyup', 'keypress'] as const)
     window.addEventListener(type, onKey, true);

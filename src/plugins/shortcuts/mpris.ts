@@ -20,6 +20,8 @@ import { ipcMain } from '@/security/main-ipc';
 import { isAllowedMprisUri } from '@/security/policy';
 import { LoggerPrefix } from '@/utils';
 
+import { createMprisLocal } from './mpris-local';
+
 import type { RepeatMode, VolumeState } from '@/types/datahost-get-state';
 import type { QueueResponse } from '@/types/music-player-desktop-internal';
 
@@ -107,6 +109,11 @@ export function registerMPRIS(win: BrowserWindow) {
     const player = setupMPRIS();
 
     const localTrackId = (id: string) => `Track/local_${correctId(id)}`;
+    const mprisLocal = createMprisLocal(
+      player,
+      (trackId) => player.objectPath(trackId),
+      localTrackId,
+    );
     const seekTo = (event: Position) => {
       const local = getLocalPlayback();
       if (local) {
@@ -148,21 +155,13 @@ export function registerMPRIS(win: BrowserWindow) {
     });
 
     ipcMain.on('peard:repeat-changed', (_, mode: RepeatMode) => {
-      switch (mode) {
-        case 'NONE': {
-          player.setLoopStatus(MprisPlayer.LOOP_STATUS_NONE);
-          break;
-        }
-        case 'ONE': {
-          player.setLoopStatus(MprisPlayer.LOOP_STATUS_TRACK);
-          break;
-        }
-        case 'ALL': {
-          player.setLoopStatus(MprisPlayer.LOOP_STATUS_PLAYLIST);
-          // No default
-          break;
-        }
-      }
+      const status = {
+        NONE: MprisPlayer.LOOP_STATUS_NONE,
+        ONE: MprisPlayer.LOOP_STATUS_TRACK,
+        ALL: MprisPlayer.LOOP_STATUS_PLAYLIST,
+      }[mode];
+      if (status && mprisLocal.youtubeLoop(status))
+        player.setLoopStatus(status);
       requestQueueInformation();
     });
 
@@ -171,7 +170,8 @@ export function registerMPRIS(win: BrowserWindow) {
         return;
       }
 
-      player.shuffle = shuffleEnabled ?? !player.shuffle;
+      const next = shuffleEnabled ?? !player.shuffle;
+      if (mprisLocal.youtubeShuffle(next)) player.shuffle = next;
     });
 
     ipcMain.on('peard:fullscreen-changed', (_, changedTo: boolean) => {
@@ -205,7 +205,8 @@ export function registerMPRIS(win: BrowserWindow) {
     });
 
     ipcMain.on('peard:get-queue-response', (_, queue: QueueResponse) => {
-      if (!queue) {
+      // La cola de YouTube no decide los botones de lo local.
+      if (!queue || getLocalPlayback()) {
         return;
       }
 
@@ -232,6 +233,12 @@ export function registerMPRIS(win: BrowserWindow) {
     });
 
     player.on('loopStatus', (status: LoopStatus) => {
+      const steps = mprisLocal.repeatSteps(status);
+      if (steps !== null) {
+        if (steps) switchRepeat(steps);
+        return;
+      }
+
       // SwitchRepeat cycles between states in that order
       const switches = [
         MprisPlayer.LOOP_STATUS_NONE,
@@ -327,31 +334,12 @@ export function registerMPRIS(win: BrowserWindow) {
       }
     });
 
-    let localShown = '';
     onLocalPlayback((song) => {
-      if (!song) {
-        localShown = '';
-        if (currentSongInfo) showYoutube(currentSongInfo);
-        return;
-      }
-      if (localShown !== `${song.id}:${song.duration}`) {
-        localShown = `${song.id}:${song.duration}`;
-        player.metadata = {
-          'mpris:length': secToMicro(song.duration),
-          'mpris:trackid': player.objectPath(localTrackId(song.id)),
-          'xesam:title': song.title,
-          'xesam:artist': [song.artist],
-          ...(song.album ? { 'xesam:album': song.album } : undefined),
-        };
-        player.canGoNext = true;
-        player.canGoPrevious = true;
-      }
-      player.setPosition(secToMicro(song.elapsed));
-      player.setPlaybackStatus(
-        song.paused
-          ? MprisPlayer.PLAYBACK_STATUS_PAUSED
-          : MprisPlayer.PLAYBACK_STATUS_PLAYING,
-      );
+      mprisLocal.apply(song, () => {
+        if (!currentSongInfo) return false;
+        showYoutube(currentSongInfo);
+        return true;
+      });
     });
 
     const onYoutubeSong = (songInfo: SongInfo, event: SongInfoEvent) => {

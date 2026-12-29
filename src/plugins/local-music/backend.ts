@@ -13,6 +13,7 @@ import {
   LOCAL_SCAN,
   LOCAL_STATE,
 } from './channels';
+import { createLifecycle } from './lifecycle';
 import { createLimitedProtocol } from './limited-protocol';
 import { LocalMusicService } from './service';
 
@@ -29,8 +30,8 @@ const onFocus = () => {
   service?.checkAvailability().catch(() => undefined);
 };
 
-export const backend = {
-  async start({ ipc, window }: BackendContext<PluginConfig>) {
+const lifecycle = createLifecycle(
+  async ({ ipc, window }: BackendContext<PluginConfig>) => {
     if (service || protocolHandler || registeredProtocol)
       throw new Error('Local music already active');
     const next = new LocalMusicService({
@@ -88,7 +89,7 @@ export const backend = {
       );
       ipc.handle(
         LOCAL_SCAN,
-        safe(() => next.rescan()),
+        safe(() => next.rescan(true)),
       );
       ipc.handle(
         LOCAL_PAGE,
@@ -113,7 +114,7 @@ export const backend = {
       throw new Error('Local music unavailable');
     }
   },
-  async stop() {
+  async () => {
     setLocalPlayback(null);
     if (focusWindow && !focusWindow.isDestroyed())
       focusWindow.webContents.off('did-navigate', onNavigate);
@@ -126,4 +127,9 @@ export const backend = {
     await service?.stop();
     service = undefined;
   },
+);
+
+export const backend = {
+  start: (context: BackendContext<PluginConfig>) => lifecycle.start(context),
+  stop: () => lifecycle.stop(),
 };

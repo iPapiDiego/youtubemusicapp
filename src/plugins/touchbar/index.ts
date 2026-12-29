@@ -2,6 +2,7 @@ import musicPlayerIcon from '@assets/icon.png?asset&asarUnpack';
 import { nativeImage, type NativeImage, TouchBar } from 'electron';
 
 import { t } from '@/i18n';
+import { followLocalDisplay } from '@/providers/local-display';
 import { getLocalPlayback, onLocalPlayback } from '@/providers/local-playback';
 import { getSongControls } from '@/providers/song-controls';
 import {
@@ -111,14 +112,13 @@ export default createPlugin({
         showYoutube(songInfo);
       });
 
-      let shown = '';
-      onLocalPlayback((song) => {
-        const key = song ? `${song.id}:${String(song.paused)}` : '';
-        if (key === shown) return;
-        shown = key;
-        const youtube = getCurrentSongInfo();
-        if (song) show(song.title, song.paused);
-        else if (youtube) showYoutube(youtube);
+      followLocalDisplay({
+        subscribe: onLocalPlayback,
+        youtube: getCurrentSongInfo,
+        showLocal: (song) => show(song.title, song.paused),
+        showYoutube,
+        // Como al arrancar, antes de la primera canción.
+        clear: () => window.setTouchBar(null),
       });
     });
   },
