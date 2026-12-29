@@ -1,8 +1,19 @@
-// Contrato de la música local (E1: formatos que Electron abre solo). Solo tipos.
+// Contrato de la música local. Solo tipos.
 // Las pruebas fijan estos nombres; cada módulo debe exportar lo que dice su
 // interfaz `*Module`.
 
-export type LocalFormat = 'mp3' | 'm4a' | 'flac' | 'wav' | 'ogg' | 'opus';
+export type LocalFormat =
+  | 'mp3'
+  | 'm4a'
+  | 'flac'
+  | 'wav'
+  | 'ogg'
+  | 'opus'
+  // Estos necesitan FFmpeg.
+  | 'wma'
+  | 'alac'
+  | 'aiff'
+  | 'ape';
 
 /** Lo único que sale del proceso principal hacia la vista: sin rutas. */
 export interface LocalTrack {
@@ -68,6 +79,7 @@ export interface MediaSource {
 export interface MediaProtocolModule {
   createMediaHandler: (deps: {
     resolve: (id: string) => Promise<MediaSource | undefined>;
+    decoder?: import('./decoder').Decoder;
   }) => (request: Request) => Promise<Response>;
 }
 
@@ -188,11 +200,7 @@ export interface LocalFolder {
 export interface LocalLibraryState {
   folders: LocalFolder[];
   scanning: boolean;
-  warning:
-    | 'folder-unavailable'
-    | 'folder-unreadable'
-    | 'scan-failed'
-    | null;
+  warning: 'folder-unavailable' | 'folder-unreadable' | 'scan-failed' | null;
 }
 export interface LocalLibraryQuery {
   offset?: number;

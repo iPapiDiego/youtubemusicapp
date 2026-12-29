@@ -2,6 +2,7 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 
 import { openAuthorizedFile } from './authorized-file';
+import { DecodeError, type Decoder } from './decoder';
 
 import type { MediaSource } from './types';
 
@@ -17,8 +18,11 @@ const mime: Record<string, string> = {
 export const createMediaHandler =
   ({
     resolve,
+    decoder,
   }: {
     resolve: (id: string) => Promise<MediaSource | undefined>;
+    /** Para los formatos que Electron no abre; sirve su WAV temporal. */
+    decoder?: Decoder;
   }) =>
   async (request: Request): Promise<Response> => {
     if (request.method !== 'GET' && request.method !== 'HEAD')
@@ -38,7 +42,10 @@ export const createMediaHandler =
         return new Response(null, { status: 404 });
       const source = await resolve(url.pathname.slice(1));
       if (!source) return new Response(null, { status: 404 });
-      const file = await openAuthorizedFile(source);
+      // La autorización del original se comprueba en cada petición, también
+      // cuando se sirve su versión decodificada.
+      const decoded = await decoder?.open(url.pathname.slice(1), source);
+      const file = decoded ?? (await openAuthorizedFile(source));
       try {
         const stat = await file.stat();
         if (!stat.isFile()) {
@@ -46,9 +53,10 @@ export const createMediaHandler =
           return new Response(null, { status: 404 });
         }
         const headers = new Headers({
-          'Content-Type':
-            mime[path.extname(source.path).toLowerCase()] ??
-            'application/octet-stream',
+          'Content-Type': decoded
+            ? 'audio/wav'
+            : (mime[path.extname(source.path).toLowerCase()] ??
+              'application/octet-stream'),
           'Accept-Ranges': 'bytes',
           'Cache-Control': 'no-store',
         });
@@ -106,7 +114,9 @@ export const createMediaHandler =
         await file.close().catch(() => {});
         throw error;
       }
-    } catch {
-      return new Response(null, { status: 404 });
+    } catch (error) {
+      return new Response(null, {
+        status: error instanceof DecodeError ? 415 : 404,
+      });
     }
   };

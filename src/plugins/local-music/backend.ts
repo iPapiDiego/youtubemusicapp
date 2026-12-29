@@ -12,7 +12,10 @@ import {
   LOCAL_REMOVE,
   LOCAL_SCAN,
   LOCAL_STATE,
+  LOCAL_WANTED,
 } from './channels';
+import { createDecoder, type Decoder } from './decoder';
+import { resolveFfmpeg } from './ffmpeg-path';
 import { createLifecycle } from './lifecycle';
 import { createLimitedProtocol } from './limited-protocol';
 import { LocalMusicService } from './service';
@@ -25,10 +28,25 @@ let service: LocalMusicService | undefined;
 let protocolHandler: ReturnType<typeof createLimitedProtocol> | undefined;
 let focusWindow: BrowserWindow | undefined;
 let registeredProtocol: Electron.Protocol | undefined;
-const onNavigate = () => setLocalPlayback(null);
+let decoder: Decoder | undefined;
+// Al salir: sin procesos de FFmpeg vivos ni temporales.
+const onQuit = () => decoder?.destroySync();
+const onNavigate = () => {
+  setLocalPlayback(null);
+  decoder?.clear().catch(() => undefined);
+};
 const onFocus = () => {
   service?.checkAvailability().catch(() => undefined);
 };
+
+const parseWanted = (value: unknown): string[] | undefined =>
+  Array.isArray(value) &&
+  value.length <= 2 &&
+  value.every(
+    (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(id),
+  )
+    ? (value as string[])
+    : undefined;
 
 const lifecycle = createLifecycle(
   async ({ ipc, window }: BackendContext<PluginConfig>) => {
@@ -48,7 +66,24 @@ const lifecycle = createLifecycle(
       },
     });
     service = next;
-    const handler = createLimitedProtocol((id) => next.resolve(id));
+    const audio = createDecoder({
+      binary: resolveFfmpeg({
+        isPackaged: app.isPackaged,
+        env: process.env,
+        resourcesPath: process.resourcesPath,
+        appPath: app.getAppPath(),
+        platform: process.platform,
+        arch: process.arch,
+      }),
+      dir: path.join(app.getPath('userData'), 'local-music-decoded'),
+    });
+    decoder = audio;
+    app.on('will-quit', onQuit);
+    const handler = createLimitedProtocol(
+      (id) => next.resolve(id),
+      undefined,
+      audio,
+    );
     protocolHandler = handler;
     let registered = false;
     try {
@@ -61,6 +96,18 @@ const lifecycle = createLifecycle(
       // Recargar la página deja de sonar lo local.
       window.webContents.on('did-navigate', onNavigate);
       ipc.on(LOCAL_PLAYBACK, (song: unknown) => setLocalPlayback(song));
+      ipc.on(LOCAL_WANTED, (value: unknown) => {
+        const ids = parseWanted(value);
+        if (!ids) return;
+        const prepare = async () => {
+          await audio.retain(ids);
+          for (const id of ids) {
+            const source = await next.resolve(id);
+            if (source) audio.prepare(id, source).catch(() => undefined);
+          }
+        };
+        prepare().catch(() => undefined);
+      });
       const safe =
         <T extends unknown[], R>(fn: (...args: T) => R) =>
         async (...args: T): Promise<Awaited<R>> => {
@@ -83,7 +130,10 @@ const lifecycle = createLifecycle(
           try {
             return await next.removeFolder(id);
           } finally {
-            if (existed) await handler.cancelActive();
+            if (existed) {
+              await audio.clear();
+              await handler.cancelActive();
+            }
           }
         }),
       );
@@ -109,6 +159,9 @@ const lifecycle = createLifecycle(
       focusWindow = undefined;
       protocolHandler = undefined;
       service = undefined;
+      app.off('will-quit', onQuit);
+      decoder = undefined;
+      await audio.stop();
       await handler.stop();
       await next.stop();
       throw new Error('Local music unavailable');
@@ -122,6 +175,10 @@ const lifecycle = createLifecycle(
     focusWindow = undefined;
     registeredProtocol?.unhandle('glassy-local');
     registeredProtocol = undefined;
+    app.off('will-quit', onQuit);
+    // Primero el decodificador: hay peticiones esperando a FFmpeg.
+    await decoder?.stop();
+    decoder = undefined;
     await protocolHandler?.stop();
     protocolHandler = undefined;
     await service?.stop();

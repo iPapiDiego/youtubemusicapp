@@ -2,7 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { opendir, lstat } from 'node:fs/promises';
 import path from 'node:path';
 
-import { parseAuthorizedFile } from './authorized-file';
+import { openAuthorizedFile, parseAuthorizedFile } from './authorized-file';
+import { sniffContainer } from './sniff';
 
 import type {
   IndexEntry,
@@ -20,6 +21,28 @@ const formats: Record<string, LocalFormat> = {
   '.wav': 'wav',
   '.ogg': 'ogg',
   '.opus': 'opus',
+  '.wma': 'wma',
+  '.aif': 'aiff',
+  '.aiff': 'aiff',
+  '.aifc': 'aiff',
+  '.ape': 'ape',
+};
+const containers = { asf: 'wma', aiff: 'aiff', ape: 'ape' } as const;
+
+/** El formato según el contenido; si no dice nada, según la extensión. */
+const formatOf = async (
+  source: { path: string; root: string },
+  byName: LocalFormat,
+): Promise<LocalFormat> => {
+  const file = await openAuthorizedFile(source);
+  try {
+    const container = await sniffContainer(file);
+    return container === 'asf' || container === 'aiff' || container === 'ape'
+      ? containers[container]
+      : byName;
+  } finally {
+    await file.close();
+  }
 };
 const publicTrack = ({
   id,
@@ -95,8 +118,8 @@ export const scanFolders = async (
           }
           if (!item.isFile()) continue;
           const extension = path.extname(item.name).toLowerCase();
-          const format = formats[extension];
-          if (!format) continue;
+          const byName = formats[extension];
+          if (!byName) continue;
           try {
             const file = path.join(root, relativePath);
             const info = await lstat(file);
@@ -120,9 +143,11 @@ export const scanFolders = async (
             let artist = '';
             let album = '';
             let duration = 0;
+            let format = byName;
             let available = info.size > 0;
             if (available) {
               try {
+                format = await formatOf({ path: file, root }, byName);
                 const metadata = await parseAuthorizedFile(
                   { path: file, root },
                   {
@@ -133,6 +158,7 @@ export const scanFolders = async (
                     duration: format === 'ogg' || format === 'opus',
                   },
                 );
+                if (metadata.format.codec === 'ALAC') format = 'alac';
                 title = (metadata.common.title || title).slice(0, 1024);
                 artist = (metadata.common.artist || '').slice(0, 1024);
                 album = (metadata.common.album || '').slice(0, 1024);
@@ -181,11 +207,7 @@ export const scanFolders = async (
             relativePath.startsWith(`${part}${path.sep}`),
         );
       for (const entry of previous.entries)
-        if (
-          entry.root === root &&
-          !seen.has(entry.relativePath) &&
-          lost(entry)
-        )
+        if (entry.root === root && !seen.has(entry.relativePath) && lost(entry))
           add({ ...entry, available: false });
     } else if (!items) empty.push(root);
   }

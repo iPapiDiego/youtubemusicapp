@@ -1,13 +1,15 @@
 import { readCover } from './cover';
 import { createMediaHandler } from './media-protocol';
 
+import type { Decoder } from './decoder';
 import type { MediaSource } from './types';
 
 export const createLimitedProtocol = (
   resolve: (id: string) => Promise<MediaSource | undefined>,
   maximum = 8,
+  decoder?: Decoder,
 ) => {
-  const media = createMediaHandler({ resolve });
+  const media = createMediaHandler({ resolve, decoder });
   const readers = new Map<
     ReadableStreamDefaultReader<Uint8Array>,
     () => void

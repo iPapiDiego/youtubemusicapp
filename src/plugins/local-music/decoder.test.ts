@@ -4,12 +4,7 @@ import path from 'node:path';
 
 import { expect, test } from '@playwright/test';
 
-import {
-  aiff,
-  fakeBinary,
-  protectedWma,
-  silentApe,
-} from './formats-fixtures';
+import { aiff, fakeBinary, protectedWma, silentApe } from './formats-fixtures';
 import { load, m4a, mp3, put, snapshot, tempDir, wav } from './test-fixtures';
 
 import type { DecoderModule, DecoderOptions } from './decoder';
@@ -22,7 +17,7 @@ const ID3 = 'track-000000000003';
 
 const setup = async (options: Partial<DecoderOptions> = {}) => {
   const root = await tempDir();
-  const dir = path.join(await tempDir(), 'decoded');
+  const dir = options.dir ?? path.join(await tempDir(), 'decoded');
   const { createDecoder } = await load<DecoderModule>('decoder');
   const decoder = createDecoder({ binary: REAL, dir, ...options });
   const song = async (
@@ -102,18 +97,16 @@ test.describe('decoder', () => {
     const outside = await put(await tempDir(), 'fuera.aiff', aiff());
     await symlink(outside, path.join(root, 'enlace.aiff'));
     for (const file of [outside, path.join(root, 'enlace.aiff')])
-      await expect(
-        decoder.open(ID, { root, path: file }),
-      ).rejects.toBeTruthy();
+      await expect(decoder.open(ID, { root, path: file })).rejects.toBeTruthy();
     expect(await temps()).toEqual([]);
   });
 
   test('F5: sin FFmpeg, DRM, dañado o fallo: error y ningún temporal', async () => {
     for (const binary of [undefined, '/no/existe/ffmpeg']) {
       const { decoder, song, temps } = await setup({ binary });
-      expect(
-        await code(decoder.open(ID, await song('a.aiff', aiff()))),
-      ).toBe('missing');
+      expect(await code(decoder.open(ID, await song('a.aiff', aiff())))).toBe(
+        'missing',
+      );
       expect(await temps()).toEqual([]);
     }
     const failing = await setup({ binary: await fakeBinary('exit 1') });
@@ -206,7 +199,9 @@ test.describe('decoder con FFmpeg real', () => {
 
   const handler = async (
     sources: Record<string, MediaSource>,
-    decoder: Parameters<MediaProtocolModule['createMediaHandler']>[0]['decoder'],
+    decoder: Parameters<
+      MediaProtocolModule['createMediaHandler']
+    >[0]['decoder'],
   ) => {
     const { createMediaHandler } =
       await load<MediaProtocolModule>('media-protocol');

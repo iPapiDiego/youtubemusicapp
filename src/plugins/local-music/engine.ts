@@ -39,6 +39,8 @@ export interface EngineDeps {
   prepare: () => void;
   /** Cambió quién suena. */
   ownerChanged: (owner: 'youtube' | 'local') => void;
+  /** La pista actual y la siguiente: lo que conviene tener decodificado. */
+  wanted?: (ids: string[]) => void;
   setTimer: (callback: () => void, ms: number) => unknown;
   clearTimer: (handle: unknown) => void;
 }
@@ -98,6 +100,20 @@ export const createLocalEngine = (deps: EngineDeps) => {
       warning,
     };
   };
+  let announced = '';
+  const announce = () => {
+    const current = queue?.currentId;
+    const upcoming =
+      queue && current
+        ? next(queue, available, { auto: true }).currentId
+        : null;
+    const ids = [...new Set([current, upcoming])].filter((id): id is string =>
+      Boolean(id),
+    );
+    if (ids.join() === announced) return;
+    announced = ids.join();
+    deps.wanted?.(ids);
+  };
   const emit = () => {
     const snapshot = state();
     for (const listener of listeners) listener(snapshot);
@@ -131,6 +147,7 @@ export const createLocalEngine = (deps: EngineDeps) => {
     warning = reason;
     owner = makeOwner();
     setOwner('youtube');
+    announce();
     emit();
   };
 
@@ -148,6 +165,8 @@ export const createLocalEngine = (deps: EngineDeps) => {
     deps.prepare();
     setOwner('local');
     queue = { ...queue, currentId: id };
+    // Antes de pedir el audio, para que se pueda preparar.
+    announce();
     if (loaded !== id) {
       loaded = id;
       audio.src = `glassy-local://track/${id}`;
@@ -328,11 +347,13 @@ export const createLocalEngine = (deps: EngineDeps) => {
     setShuffle: (value?: boolean) => {
       if (!queue) return;
       queue = setShuffle(queue, value ?? !queue.shuffle);
+      announce();
       emit();
     },
     setRepeat: (mode: RepeatMode) => {
       if (!queue) return;
       queue = setRepeat(queue, mode);
+      announce();
       emit();
     },
     /** Mismo ciclo que el botón de YouTube Music: nada, todo, una. */
@@ -341,6 +362,7 @@ export const createLocalEngine = (deps: EngineDeps) => {
       const current = modes.indexOf(queue?.repeat ?? 'off');
       if (!queue) return;
       queue = setRepeat(queue, modes[(current + times) % modes.length]);
+      announce();
       emit();
     },
     youtubeStateChanged: (paused: boolean) => {

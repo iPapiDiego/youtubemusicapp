@@ -13,7 +13,18 @@ const isEntry = (value: unknown): value is IndexEntry => {
     ['duration', 'size', 'mtimeMs'].every(
       (key) => typeof e[key] === 'number' && Number.isFinite(e[key]),
     ) &&
-    ['mp3', 'm4a', 'flac', 'wav', 'ogg', 'opus'].includes(e.format as string) &&
+    [
+      'mp3',
+      'm4a',
+      'flac',
+      'wav',
+      'ogg',
+      'opus',
+      'wma',
+      'alac',
+      'aiff',
+      'ape',
+    ].includes(e.format as string) &&
     typeof e.available === 'boolean'
   );
 };

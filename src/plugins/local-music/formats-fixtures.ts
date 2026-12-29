@@ -7,7 +7,12 @@ import { tempDir } from './test-fixtures';
 const chunk = (id: string, data: Buffer) => {
   const size = Buffer.alloc(4);
   size.writeUInt32BE(data.length);
-  return Buffer.concat([Buffer.from(id), size, data, Buffer.alloc(data.length % 2)]);
+  return Buffer.concat([
+    Buffer.from(id),
+    size,
+    data,
+    Buffer.alloc(data.length % 2),
+  ]);
 };
 
 /** PCM mono de 16 bits a 8 kHz. */
@@ -25,7 +30,11 @@ export const aiff = (seconds = 1) => {
     data.writeInt16BE(Math.round(Math.sin(i / 3) * 8000), 8 + i * 2);
   return chunk(
     'FORM',
-    Buffer.concat([Buffer.from('AIFF'), chunk('COMM', comm), chunk('SSND', data)]),
+    Buffer.concat([
+      Buffer.from('AIFF'),
+      chunk('COMM', comm),
+      chunk('SSND', data),
+    ]),
   );
 };
 
@@ -63,7 +72,10 @@ export const silentApe = (seconds = 3) => {
   return Buffer.concat([descriptor, header, seektable, ...frames]);
 };
 
-export const ASF_HEADER = Buffer.from('3026b2758e66cf11a6d900aa0062ce6c', 'hex');
+export const ASF_HEADER = Buffer.from(
+  '3026b2758e66cf11a6d900aa0062ce6c',
+  'hex',
+);
 const ASF_ENCRYPTION = Buffer.from('fbb3112223bdd211b4b700a0c955fc6e', 'hex');
 
 /** Cabecera ASF con el objeto de cifrado de contenido (WMA protegido). */
@@ -73,7 +85,11 @@ export const protectedWma = () => {
     buffer.writeBigUInt64LE(BigInt(value));
     return buffer;
   };
-  const encryption = Buffer.concat([ASF_ENCRYPTION, size(40), Buffer.alloc(16)]);
+  const encryption = Buffer.concat([
+    ASF_ENCRYPTION,
+    size(40),
+    Buffer.alloc(16),
+  ]);
   return Buffer.concat([
     ASF_HEADER,
     size(30 + encryption.length),

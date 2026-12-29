@@ -6,7 +6,7 @@ import {
 } from '@/providers/local-transport';
 import { setAuxInput } from '@/utils/audio-line';
 
-import { LOCAL_PLAYBACK } from './channels';
+import { LOCAL_PLAYBACK, LOCAL_WANTED } from './channels';
 import { createCoverLoader } from './cover-loader';
 import { createLocalEngine, type LocalEngine } from './engine';
 import { createMediaSessionGuard } from './media-session';
@@ -130,6 +130,7 @@ export const startPlayer = (api: MusicPlayer) => {
       }
       document.dispatchEvent(new CustomEvent(LOCAL_AUDIO_EVENT));
     },
+    wanted: (ids) => window.ipcRenderer.send(LOCAL_WANTED, ids),
     setTimer: (callback, ms) => window.setTimeout(callback, ms),
     clearTimer: (handle) => window.clearTimeout(handle as number),
   });
