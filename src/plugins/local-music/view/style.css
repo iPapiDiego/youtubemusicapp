@@ -1,0 +1,715 @@
+/* Música local. Todo va bajo clases y atributos propios: con el plugin apagado
+   no cambia nada. Medidas y colores, los de YouTube Music. */
+
+/* La página de YouTube sigue debajo, oculta; su fondo animado se queda. */
+html[data-local-music-page] #browse-page > :not([id^='better-lyrics-kawarp']),
+html[data-local-music-page] #search-page > :not([id^='better-lyrics-kawarp']) {
+  visibility: hidden !important;
+}
+html[data-local-music-page] ytmusic-content-update-chip {
+  display: none !important;
+}
+
+.lm-page,
+.lm-bar,
+.lm-toast {
+  position: fixed;
+  color: #fff;
+  font-family: Roboto, 'Noto Naskh Arabic UI', Arial, sans-serif;
+}
+
+.lm-page {
+  right: 0;
+  z-index: 1;
+  visibility: hidden;
+}
+.lm-page.lm-open {
+  visibility: visible;
+}
+ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page {
+  visibility: hidden;
+}
+
+.lm-page svg,
+.lm-bar svg {
+  display: block;
+  flex: none;
+}
+
+.lm-scroller {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+
+.lm-content {
+  box-sizing: border-box;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px 32px 32px;
+}
+
+.lm-title {
+  margin: 0;
+  font-family: 'YouTube Sans', Roboto, sans-serif;
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.lm-subtitle {
+  margin-top: 4px;
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.lm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.lm-button,
+.lm-chip,
+.lm-bar-button,
+.lm-info-text,
+.lm-thumb-play {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  background: transparent;
+}
+
+.lm-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  color: #f1f1f1;
+  background: rgba(255, 255, 255, 0.1);
+  transition: background-color 0.2s;
+}
+.lm-button:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.lm-button.lm-primary {
+  color: #0f0f0f;
+  background: #f1f1f1;
+}
+.lm-button.lm-primary:hover {
+  background: #d9d9d9;
+}
+.lm-button.lm-flat {
+  background: transparent;
+}
+.lm-button.lm-flat:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.lm-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.lm-page :focus-visible,
+.lm-bar :focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.9);
+  outline-offset: 2px;
+}
+
+.lm-folders {
+  margin-top: 16px;
+  padding: 8px 16px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+}
+.lm-folders ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.lm-folders li {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 48px;
+  font-size: 16px;
+}
+.lm-folder-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lm-folder-missing,
+.lm-note {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.5);
+}
+.lm-note {
+  margin: 8px 0 0;
+}
+.lm-folders .lm-actions {
+  margin-top: 12px;
+}
+
+.lm-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0 0;
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.lm-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: lm-spin 0.8s linear infinite;
+}
+@keyframes lm-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+.lm-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin: 24px 0 16px;
+}
+.lm-search {
+  display: flex;
+  flex: 1 1 260px;
+  align-items: center;
+  gap: 16px;
+  box-sizing: border-box;
+  height: 40px;
+  max-width: 480px;
+  padding: 0 16px;
+  border-radius: 8px;
+  color: rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.1);
+}
+.lm-search:focus-within {
+  outline: 1px solid rgba(255, 255, 255, 0.4);
+}
+.lm-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0 !important;
+  font: inherit;
+  font-size: 16px;
+  color: #fff;
+  background: transparent;
+}
+.lm-chips {
+  display: flex;
+  gap: 8px;
+}
+.lm-chip {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.lm-chip:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.lm-chip[aria-pressed='true'] {
+  color: #030303;
+  background: #fff;
+}
+
+.lm-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 72px 0;
+  font-size: 16px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.7);
+}
+.lm-empty p {
+  margin: 0;
+}
+
+.lm-list {
+  position: relative;
+}
+.lm-row {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 3fr) minmax(0, 2fr) 64px;
+  align-items: center;
+  gap: 16px;
+  box-sizing: border-box;
+  height: 68px;
+  padding: 0 16px;
+  border-radius: 16px;
+  font-size: 16px;
+  line-height: 19.2px;
+  cursor: default;
+  user-select: none;
+}
+.lm-row:hover,
+.lm-row:focus-within,
+.lm-row.lm-current {
+  background: rgba(255, 255, 255, 0.1);
+}
+.lm-row.lm-unavailable {
+  opacity: 0.4;
+}
+.lm-row:focus-visible {
+  outline-offset: -2px !important;
+}
+.lm-thumb,
+.lm-cover {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  color: rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.1);
+}
+.lm-thumb {
+  width: 48px;
+  height: 48px;
+  border-radius: 4px;
+}
+.lm-thumb img,
+.lm-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lm-thumb-play {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.6);
+  opacity: 0;
+}
+.lm-row:hover .lm-thumb-play,
+.lm-row:focus-within .lm-thumb-play,
+.lm-row.lm-current .lm-thumb-play {
+  opacity: 1;
+}
+.lm-names,
+.lm-album {
+  min-width: 0;
+}
+.lm-name,
+.lm-artist,
+.lm-album {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lm-name {
+  font-weight: 500;
+}
+.lm-artist {
+  height: 19.2px;
+  margin-top: 8px;
+}
+.lm-artist:empty {
+  display: none;
+}
+.lm-artist,
+.lm-album,
+.lm-duration {
+  color: rgba(255, 255, 255, 0.7);
+}
+.lm-duration {
+  text-align: right;
+}
+
+@media (max-width: 1000px) {
+  .lm-content {
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+  .lm-row {
+    grid-template-columns: 48px minmax(0, 1fr) 56px;
+  }
+  .lm-album {
+    display: none;
+  }
+}
+
+/* --- Barra --- */
+
+/* La de YouTube no se toca: solo se deja de ver su contenido. */
+html[data-local-music-bar] ytmusic-player-bar > *,
+html[data-local-music-bar] ytmusic-miniplayer > * {
+  visibility: hidden !important;
+}
+
+.lm-bar {
+  bottom: 0;
+  left: 0;
+  z-index: 6;
+  height: 72px;
+  display: none;
+}
+.lm-bar.lm-open {
+  display: block;
+}
+.lm-bar-solid {
+  background: rgba(3, 3, 3, 0.85);
+  backdrop-filter: blur(30px);
+}
+.lm-bar-inner {
+  position: relative;
+  height: 100%;
+  cursor: pointer;
+}
+
+.lm-progress,
+.lm-volume-slider {
+  appearance: none;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+  background: transparent;
+}
+.lm-progress {
+  position: absolute;
+  top: -7px;
+  right: 0;
+  left: 0;
+  z-index: 1;
+  width: 100%;
+  height: 16px;
+}
+.lm-progress::-webkit-slider-runnable-track,
+.lm-volume-slider::-webkit-slider-runnable-track {
+  height: 2px;
+  background: linear-gradient(
+    to right,
+    rgba(255, 255, 255, 0.8) var(--lm-fill),
+    rgba(255, 255, 255, 0.1) var(--lm-fill)
+  );
+}
+.lm-progress::-webkit-slider-thumb,
+.lm-volume-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #fff;
+}
+.lm-progress::-webkit-slider-thumb {
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.lm-progress:hover::-webkit-slider-thumb,
+.lm-progress:focus-visible::-webkit-slider-thumb {
+  opacity: 1;
+}
+
+.lm-bar-button {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  transition: background-color 0.2s;
+}
+.lm-bar-button:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.lm-bar-button[aria-pressed='false'] {
+  color: rgba(255, 255, 255, 0.5);
+}
+.lm-repeat-one {
+  position: absolute;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.lm-time {
+  position: absolute;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.lm-info {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.lm-cover {
+  flex: none;
+}
+.lm-info-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-align: left;
+}
+.lm-info-title,
+.lm-info-byline {
+  display: block;
+  max-width: 100%;
+  height: 1.3em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lm-info-byline:empty {
+  display: none;
+}
+.lm-volume {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.lm-volume-slider {
+  position: absolute;
+  width: 68px;
+  height: 16px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.lm-volume:hover .lm-volume-slider,
+.lm-volume:focus-within .lm-volume-slider {
+  opacity: 1;
+}
+
+/* Barra clásica. */
+.lm-classic .lm-previous {
+  top: 18px;
+  left: 8px;
+}
+.lm-classic .lm-toggle {
+  top: 10px;
+  left: 56px;
+  width: 52px;
+  height: 52px;
+}
+.lm-classic .lm-toggle svg {
+  width: 40px;
+  height: 40px;
+}
+.lm-classic .lm-next {
+  top: 18px;
+  left: 120px;
+}
+.lm-classic .lm-time {
+  top: 29px;
+  left: 168px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.5);
+}
+.lm-classic .lm-info {
+  right: 328px;
+  left: 328px;
+  justify-content: center;
+}
+.lm-classic .lm-cover {
+  width: 71px;
+  height: 40px;
+  border-radius: 2px;
+}
+.lm-classic .lm-info-text {
+  flex: 0 1 300px;
+  width: 300px;
+}
+.lm-classic .lm-info-title {
+  font-size: 16px;
+  font-weight: 500;
+}
+.lm-classic .lm-info-byline {
+  font-size: 16px;
+  color: rgba(255, 255, 255, 0.7);
+}
+/* El hueco de «me gusta» y el menú, para que nada se mueva. */
+.lm-classic .lm-info-spacer {
+  flex: 0 1 134px;
+}
+.lm-classic .lm-volume {
+  right: 0;
+  width: 0;
+}
+.lm-classic .lm-volume .lm-mute {
+  top: 18px;
+  right: 192px;
+}
+.lm-classic .lm-volume-slider {
+  top: 28px;
+  right: 244px;
+}
+.lm-classic .lm-repeat {
+  top: 18px;
+  right: 96px;
+}
+.lm-classic .lm-shuffle {
+  top: 18px;
+  right: 48px;
+}
+
+/* Barra «miniplayer». */
+.lm-mini .lm-transport {
+  position: absolute;
+  top: 12px;
+  left: calc(50% - 152px);
+  width: 304px;
+  height: 48px;
+}
+.lm-mini .lm-transport .lm-bar-button {
+  top: 0;
+  width: 48px;
+  height: 48px;
+}
+.lm-mini .lm-shuffle {
+  left: 0;
+}
+.lm-mini .lm-previous {
+  left: 64px;
+}
+.lm-mini .lm-toggle {
+  left: 128px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.lm-mini .lm-next {
+  left: 192px;
+}
+.lm-mini .lm-repeat {
+  left: 256px;
+}
+.lm-mini .lm-bar-button[aria-pressed='false'] {
+  color: #fff;
+}
+.lm-mini .lm-bar-button[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.2);
+}
+.lm-mini .lm-info {
+  right: calc(50% + 168px);
+  left: 16px;
+}
+.lm-mini .lm-cover {
+  width: 85px;
+  height: 48px;
+  border-radius: 8px;
+}
+.lm-mini .lm-info-title {
+  font-size: 14px;
+  line-height: 20px;
+  height: 20px;
+  color: #f1f1f1;
+}
+.lm-mini .lm-info-byline {
+  font-size: 14px;
+  line-height: 20px;
+  height: 20px;
+  color: #aaa;
+}
+.lm-mini .lm-info-spacer {
+  display: none;
+}
+.lm-mini .lm-time {
+  top: 26px;
+  right: 271px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  color: #aaa;
+}
+.lm-mini .lm-volume {
+  right: 0;
+  width: 0;
+}
+.lm-mini .lm-volume .lm-mute {
+  top: 20px;
+  right: 56px;
+  width: 32px;
+  height: 32px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.lm-mini .lm-mute svg {
+  width: 16px;
+  height: 16px;
+}
+.lm-mini .lm-volume-slider {
+  top: 28px;
+  right: 96px;
+}
+.lm-mini .lm-volume:hover ~ .lm-time {
+  opacity: 0;
+}
+.lm-mini:has(.lm-volume:hover, .lm-volume:focus-within) .lm-time {
+  opacity: 0;
+}
+
+@media (max-width: 1100px) {
+  .lm-mini .lm-time {
+    display: none;
+  }
+}
+@media (max-width: 950px) {
+  .lm-classic .lm-info {
+    right: 240px;
+    left: 250px;
+  }
+  .lm-classic .lm-info-spacer,
+  .lm-classic .lm-volume-slider {
+    display: none;
+  }
+}
+
+/* --- Avisos --- */
+.lm-toast {
+  left: 16px;
+  z-index: 7;
+  pointer-events: none;
+}
+.lm-toast-text {
+  max-width: 420px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #030303;
+  background: #f1f1f1;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lm-page *,
+  .lm-bar * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
