@@ -547,6 +547,7 @@
         "hide-github-button": "Ocultar el botón de enlace a GitHub",
         "play-on-application": "Reproducir en {{applicationName}}",
         "set-inactivity-timeout": "Establecer tiempo de inactividad",
+        "show-local-tags": "Mostrar título y artista de la música local",
         "set-status-display-type": {
           "label": "Texto de estado",
           "submenu": {

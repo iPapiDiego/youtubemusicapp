@@ -415,7 +415,10 @@ export class DiscordService {
     this.autoReconnect = newConfig.autoReconnect ?? true;
 
     if (this.lastSongInfo && this.ready && this.rpc.isConnected) {
-      this.updateActivity(this.lastSongInfo);
+      // Se vuelve a pedir la canción: la configuración puede cambiar lo que
+      // se muestra, y el cambio no espera al límite de envíos.
+      this.lastProgressUpdate = 0;
+      this.updateActivity(this.songSource?.() ?? this.lastSongInfo);
     }
 
     this.setActivityTimeout();

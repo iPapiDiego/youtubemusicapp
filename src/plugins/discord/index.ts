@@ -41,6 +41,12 @@ export type DiscordPluginConfig = {
    * Controls which field is displayed in the Discord status text
    */
   'statusDisplayType': (typeof StatusDisplayType)[keyof typeof StatusDisplayType];
+  /**
+   * Show the title, artist and album of local music; off shows only «Música local»
+   *
+   * @default true
+   */
+  'showLocalTags': boolean;
 };
 
 export default createPlugin({
@@ -56,6 +62,7 @@ export default createPlugin({
     'hideGitHubButton': false,
     'hideDurationLeft': false,
     'statusDisplayType': StatusDisplayType.Details,
+    'showLocalTags': true,
   },
   menu: onMenu,
   backend,

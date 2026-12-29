@@ -1,4 +1,5 @@
 import { TIME_UPDATE_DEBOUNCE_MS } from './constants';
+import { isSeek } from './utils';
 
 import type { SongInfo, SongInfoCallback } from '@/providers/song-info';
 
@@ -93,13 +94,25 @@ export const createPresenceLifecycle = () => {
     const onQuit = () => service.cleanup();
     let localKey = '';
     let lastLocalSent = 0;
+    let seen = { elapsed: 0, at: 0, paused: true };
     let unsubscribeLocal: (() => void) | undefined;
     const onLocal = () => {
       if (!service.isConnected()) return;
       const song = local?.current();
-      const key = song ? `${song.songDuration}:${String(song.isPaused)}` : '';
+      const key = song
+        ? `${song.videoId}:${song.songDuration}:${String(song.isPaused)}`
+        : '';
       const now = Date.now();
-      if (key === localKey && now - lastLocalSent <= TIME_UPDATE_DEBOUNCE_MS)
+      const elapsed = song?.elapsedSeconds ?? 0;
+      const expected =
+        seen.elapsed + (seen.paused ? 0 : (now - seen.at) / 1000);
+      const seeked = key === localKey && isSeek(expected, elapsed);
+      seen = { elapsed, at: now, paused: song?.isPaused ?? true };
+      if (
+        key === localKey &&
+        !seeked &&
+        now - lastLocalSent <= TIME_UPDATE_DEBOUNCE_MS
+      )
         return;
       localKey = key;
       lastLocalSent = now;

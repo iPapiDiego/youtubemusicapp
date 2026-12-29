@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
 
+import { withFileNames } from './file-name';
+
 import type { IndexEntry, LibraryIndex } from './types';
 
 const isEntry = (value: unknown): value is IndexEntry => {
@@ -36,11 +38,17 @@ export const loadIndex = async (
     const index: unknown = JSON.parse(await readFile(file, 'utf8'));
     if (!index || typeof index !== 'object') return undefined;
     const value = index as Record<string, unknown>;
-    return value.version === 1 &&
-      Array.isArray(value.entries) &&
-      value.entries.every(isEntry)
-      ? (index as LibraryIndex)
-      : undefined;
+    if (
+      value.version !== 1 ||
+      !Array.isArray(value.entries) ||
+      !value.entries.every(isEntry)
+    )
+      return undefined;
+    // Los índices de antes guardaban el nombre del archivo como título.
+    return {
+      ...(index as LibraryIndex),
+      entries: value.entries.map(withFileNames),
+    };
   } catch {
     return undefined;
   }

@@ -3,6 +3,7 @@ import { opendir, lstat } from 'node:fs/promises';
 import path from 'node:path';
 
 import { openAuthorizedFile, parseAuthorizedFile } from './authorized-file';
+import { withFileNames } from './file-name';
 import { sniffContainer } from './sniff';
 
 import type {
@@ -145,6 +146,7 @@ export const scanFolders = async (
             let duration = 0;
             let format = byName;
             let available = info.size > 0;
+            let tagged = false;
             if (available) {
               try {
                 format = await formatOf({ path: file, root }, byName);
@@ -159,6 +161,9 @@ export const scanFolders = async (
                   },
                 );
                 if (metadata.format.codec === 'ALAC') format = 'alac';
+                tagged = Boolean(
+                  metadata.common.title || metadata.common.artist,
+                );
                 title = (metadata.common.title || title).slice(0, 1024);
                 artist = (metadata.common.artist || '').slice(0, 1024);
                 album = (metadata.common.album || '').slice(0, 1024);
@@ -173,7 +178,7 @@ export const scanFolders = async (
                 available = false;
               }
             }
-            add({
+            const entry: IndexEntry = {
               id: prior?.id ?? randomBytes(18).toString('base64url'),
               title,
               artist,
@@ -185,7 +190,8 @@ export const scanFolders = async (
               relativePath,
               size: info.size,
               mtimeMs: info.mtimeMs,
-            });
+            };
+            add(tagged ? entry : withFileNames(entry));
           } catch {
             failed.push(relativePath);
           }

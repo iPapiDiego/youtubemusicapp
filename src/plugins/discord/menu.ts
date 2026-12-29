@@ -101,6 +101,16 @@ export const onMenu = async ({
       },
     },
     {
+      label: t('plugins.discord.menu.show-local-tags'),
+      type: 'checkbox',
+      checked: config.showLocalTags !== false,
+      click(item: Electron.MenuItem) {
+        setConfig({
+          showLocalTags: item.checked,
+        });
+      },
+    },
+    {
       label: t('plugins.discord.menu.set-inactivity-timeout'),
       click: () => setInactivityTimeout(window, config),
     },
