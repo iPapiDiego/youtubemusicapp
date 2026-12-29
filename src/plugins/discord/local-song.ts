@@ -3,7 +3,7 @@ import { projectLocalSong } from '@/plugins/local-music/privacy';
 import type { LocalNowPlaying } from '@/providers/local-playback';
 import type { MediaType, SongInfo } from '@/providers/song-info';
 
-/** El logo de la app, ya público en el repositorio. Nunca la carátula local. */
+/** El logo de la app, ya público en el repositorio. Nunca el archivo local. */
 const LOGO_URL =
   'https://raw.githubusercontent.com/iPapiDiego/youtubemusicapp/main/assets/icon.png';
 
@@ -14,6 +14,8 @@ const LOGO_URL =
 export const discordLocalActivity = (
   song: LocalNowPlaying | null,
   showTags: boolean,
+  /** Enlace público de la carátula, si se encontró (ver cover-search). */
+  cover?: string,
 ): SongInfo | null => {
   if (!song) return null;
   const generic = projectLocalSong('discord', {
@@ -37,7 +39,7 @@ export const discordLocalActivity = (
           title: song.title,
           artist: song.artist,
           album: song.album || undefined,
-          imageSrc: LOGO_URL,
+          imageSrc: cover ?? LOGO_URL,
         }
       : undefined),
     // Solo para notar el cambio de canción; no forma parte de la actividad.

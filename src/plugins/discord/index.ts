@@ -47,6 +47,13 @@ export type DiscordPluginConfig = {
    * @default true
    */
   'showLocalTags': boolean;
+  /**
+   * Look up the artwork of local songs in Apple's catalogue, sending only
+   * title and artist
+   *
+   * @default true
+   */
+  'showLocalCover': boolean;
 };
 
 export default createPlugin({
@@ -63,6 +70,7 @@ export default createPlugin({
     'hideDurationLeft': false,
     'statusDisplayType': StatusDisplayType.Details,
     'showLocalTags': true,
+    'showLocalCover': true,
   },
   menu: onMenu,
   backend,

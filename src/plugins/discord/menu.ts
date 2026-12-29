@@ -111,6 +111,16 @@ export const onMenu = async ({
       },
     },
     {
+      label: t('plugins.discord.menu.show-local-cover'),
+      type: 'checkbox',
+      checked: config.showLocalCover !== false,
+      click(item: Electron.MenuItem) {
+        setConfig({
+          showLocalCover: item.checked,
+        });
+      },
+    },
+    {
       label: t('plugins.discord.menu.set-inactivity-timeout'),
       click: () => setInactivityTimeout(window, config),
     },

@@ -548,6 +548,7 @@
         "play-on-application": "Reproducir en {{applicationName}}",
         "set-inactivity-timeout": "Establecer tiempo de inactividad",
         "show-local-tags": "Mostrar título y artista de la música local",
+        "show-local-cover": "Carátula de la música local (envía título y artista a Apple)",
         "set-status-display-type": {
           "label": "Texto de estado",
           "submenu": {

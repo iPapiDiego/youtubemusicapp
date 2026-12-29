@@ -424,6 +424,13 @@ export class DiscordService {
     this.setActivityTimeout();
   }
 
+  /** Vuelve a publicar lo que ya se muestra (llegó la carátula). */
+  refresh(): void {
+    if (!this.lastSongInfo || !this.isConnected()) return;
+    this.lastProgressUpdate = 0;
+    this.updateActivity(this.songSource?.() ?? this.lastSongInfo);
+  }
+
   /**
    * Registers a callback function to be called when the RPC connection status changes (connected/disconnected).
    * @param cb - The callback function.
