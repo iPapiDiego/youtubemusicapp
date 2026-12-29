@@ -20,10 +20,13 @@ export interface PageCacheStorage {
   delete(key: string): Promise<void>;
   entries(): Promise<PageCacheMeta[]>;
   clear(): Promise<void>;
+  // Optional: lets invalidation list keys without reading every cached body.
+  keys?(): Promise<string[]>;
 }
 
 export interface PageCacheDocumentLike {
   documentElement?: { hasAttribute(name: string): boolean } | null;
+  querySelectorAll?: (selector: string) => ArrayLike<unknown>;
 }
 
 export interface PageCacheYtcfg {
@@ -242,6 +245,16 @@ export function installPageCache(
             createdAt: record.createdAt,
             lastUsedAt: record.lastUsedAt,
           }));
+        } catch {
+          return [];
+        }
+      },
+      async keys() {
+        try {
+          const keys = await run<IDBValidKey[]>('readonly', (store) =>
+            store.getAllKeys(),
+          );
+          return (keys ?? []).filter((key) => typeof key === 'string');
         } catch {
           return [];
         }
@@ -576,8 +589,37 @@ export function installPageCache(
     queueLruSweep();
   };
 
-  const writeCache = (key: string, bodyText: string): Promise<void> =>
+  // Each edit bumps the sequence and stamps the lists it touched. A response
+  // whose request started before that stamp may be stale: it is neither stored
+  // nor painted.
+  let editSequence = 0;
+  const editedAt = new Map<string, number>();
+  const cacheKeyParts = (
+    key: string,
+  ): { accountId: string; browseId: string } | null => {
+    try {
+      const parts = JSON.parse(key) as unknown[];
+      return { accountId: String(parts[1]), browseId: String(parts[2]) };
+    } catch {
+      return null;
+    }
+  };
+  const editStamp = (accountId: string, browseId: string): string =>
+    JSON.stringify([accountId, browseId]);
+  const isStale = (key: string, startedAt: number): boolean => {
+    const parts = cacheKeyParts(key);
+    if (!parts) return false;
+    const stamp = editedAt.get(editStamp(parts.accountId, parts.browseId));
+    return stamp !== undefined && stamp > startedAt;
+  };
+
+  const writeCache = (
+    key: string,
+    bodyText: string,
+    startedAt: number,
+  ): Promise<void> =>
     enqueueWrite(async () => {
+      if (isStale(key, startedAt)) return;
       const size = byteSize(bodyText);
       if (size > MAX_CACHE_BYTES) return;
       const timestamp = now();
@@ -864,9 +906,13 @@ export function installPageCache(
     return !root.hasAttribute('data-video-surface-detached');
   };
 
-  const storeJsonText = async (key: string, text: string): Promise<void> => {
+  const storeJsonText = async (
+    key: string,
+    text: string,
+    startedAt: number,
+  ): Promise<void> => {
     if (!isValidJson(text)) return;
-    await writeCache(key, text);
+    await writeCache(key, text, startedAt);
   };
 
   const isNavigating = (): boolean =>
@@ -942,10 +988,11 @@ export function installPageCache(
       };
       if (baseCredentials) requestInit.credentials = baseCredentials;
       try {
+        const startedSequence = editSequence;
         const response = await nativeFetch(baseUrl, requestInit);
         if (response && response.status === 200) {
           const text = await response.text();
-          await storeJsonText(key, text);
+          await storeJsonText(key, text, startedSequence);
         }
       } catch {}
     }
@@ -1019,6 +1066,28 @@ export function installPageCache(
     const rawUrl = requestLike ? requestLike.url : resolveInputUrl(input);
     const url = resolveBrowseUrl(rawUrl);
     if (!url) return null;
+    const read = await readJsonRequest(input, init);
+    if (!read || !isValidBrowseBody(read.body)) return null;
+    const accountId = readAccountId();
+    if (!accountId) return null;
+    const credentials = init?.credentials ?? requestLike?.credentials;
+    return {
+      url: url.href,
+      body: read.body,
+      accountId,
+      headers: read.headers,
+      credentials,
+    };
+  };
+
+  const readJsonRequest = async (
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ): Promise<{
+    body: Record<string, unknown>;
+    headers: Array<[string, string]>;
+  } | null> => {
+    const requestLike = isRequestLike(input) ? input : null;
     const headersSource =
       init && init.headers !== undefined ? init.headers : requestLike?.headers;
     const headers = headersToPairs(headersSource);
@@ -1040,11 +1109,7 @@ export function installPageCache(
     }
     if (!bodyText) return null;
     const body = parseJsonObject(bodyText);
-    if (!isValidBrowseBody(body)) return null;
-    const accountId = readAccountId();
-    if (!accountId) return null;
-    const credentials = init?.credentials ?? requestLike?.credentials;
-    return { url: url.href, body, accountId, headers, credentials };
+    return body ? { body, headers } : null;
   };
 
   const captureTemplate = (info: BrowseRequestInfo): void => {
@@ -1058,18 +1123,239 @@ export function installPageCache(
     };
   };
 
+  // ---- Live refresh of the open playlist ----
+  type Renderer = Record<string, unknown>;
+  const SHELF_TAG = 'ytmusic-playlist-shelf-renderer';
+  const REPAINT_RETRY_DELAYS_MS = [500, 1500, 4000];
+  const latestRevalidation = new Map<string, number>();
+  let revalidationSequence = 0;
+
+  const asRecord = (value: unknown): Renderer | null =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Renderer)
+      : null;
+
+  const findShelf = (node: unknown, depth: number): Renderer | null => {
+    if (depth > 12 || !node || typeof node !== 'object') return null;
+    const own = asRecord(asRecord(node)?.musicPlaylistShelfRenderer);
+    if (own) return own;
+    for (const child of Object.values(node as Renderer)) {
+      const found = findShelf(child, depth + 1);
+      if (found) return found;
+    }
+    return null;
+  };
+
+  const collectText = (node: unknown, out: string[]): void => {
+    if (!node || typeof node !== 'object') return;
+    for (const [name, value] of Object.entries(node as Renderer)) {
+      if (name === 'text' && typeof value === 'string') out.push(value);
+      else collectText(value, out);
+    }
+  };
+
+  // What the user sees of each song. Tracking params, tokens and thumbnail URLs
+  // change on every response and are left out. null = cannot compare safely.
+  const listSignature = (contents: unknown): string[] | null => {
+    if (!Array.isArray(contents)) return null;
+    const signature: string[] = [];
+    for (const entry of contents) {
+      if (asRecord(entry)?.continuationItemRenderer) continue;
+      const song = asRecord(asRecord(entry)?.musicResponsiveListItemRenderer);
+      const ids = asRecord(song?.playlistItemData);
+      if (!song || typeof ids?.videoId !== 'string') return null;
+      const texts: string[] = [];
+      collectText(song.flexColumns, texts);
+      collectText(song.fixedColumns, texts);
+      signature.push(
+        JSON.stringify([
+          ids.videoId,
+          ids.playlistSetVideoId,
+          song.musicItemRendererDisplayPolicy,
+          texts,
+        ]),
+      );
+    }
+    return signature;
+  };
+
+  // Returns false only when the shelf is not on screen (yet), to retry.
+  const repaintShelf = (served: Renderer, fresh: Renderer): boolean => {
+    const before = JSON.stringify(listSignature(served.contents));
+    const elements = Array.from(doc?.querySelectorAll?.(SHELF_TAG) ?? []);
+    let found = false;
+    for (const element of elements) {
+      const target = element as { data?: unknown };
+      const live = asRecord(target.data);
+      if (!live || live.playlistId !== served.playlistId) continue;
+      found = true;
+      // The screen must still show exactly what the cache served. Extra items
+      // mean continuations were loaded (or the user edited the list), and
+      // replacing them would drop songs and move the scroll.
+      if (JSON.stringify(listSignature(live.contents)) !== before) continue;
+      const next: Renderer = { ...live, contents: fresh.contents };
+      if (fresh.continuations) next.continuations = fresh.continuations;
+      else delete next.continuations;
+      target.data = next;
+    }
+    return found;
+  };
+
+  const refreshOpenList = (
+    key: string,
+    servedText: string,
+    freshText: string,
+    startedAt: number,
+    revalidation: number,
+  ): void => {
+    const served = findShelf(parseJsonObject(servedText), 0);
+    const fresh = findShelf(parseJsonObject(freshText), 0);
+    if (!served || !fresh) return;
+    if (typeof served.playlistId !== 'string') return;
+    if (served.playlistId !== fresh.playlistId) return;
+    const before = listSignature(served.contents);
+    const after = listSignature(fresh.contents);
+    if (!before || !after) return;
+    if (JSON.stringify(before) === JSON.stringify(after)) return;
+    const attempt = (retry: number): void => {
+      if (disposed || isStale(key, startedAt)) return;
+      if (latestRevalidation.get(key) !== revalidation) return;
+      try {
+        if (repaintShelf(served, fresh)) return;
+      } catch {
+        return;
+      }
+      if (retry < REPAINT_RETRY_DELAYS_MS.length) {
+        scheduleTimeoutTask(
+          () => attempt(retry + 1),
+          REPAINT_RETRY_DELAYS_MS[retry],
+        );
+      }
+    };
+    attempt(0);
+  };
+
+  // ---- Invalidation after edits ----
+  const EDIT_PATHS = [
+    '/youtubei/v1/browse/edit_playlist',
+    '/youtubei/v1/like/like',
+    '/youtubei/v1/like/dislike',
+    '/youtubei/v1/like/removelike',
+    '/youtubei/v1/playlist/create',
+    '/youtubei/v1/playlist/delete',
+  ];
+  const LIBRARY_BROWSE_IDS = [
+    'FEmusic_library_landing',
+    'FEmusic_liked_playlists',
+    'FEmusic_liked_albums',
+  ];
+  const SONG_ONLY_ACTION = /^ACTION_(ADD_VIDEO|REMOVE_VIDEO|MOVE_VIDEO)/;
+
+  const resolveEditPath = (input: RequestInfo | URL): string | null => {
+    const rawUrl = isRequestLike(input) ? input.url : resolveInputUrl(input);
+    try {
+      const url = new URL(rawUrl, locationHref);
+      if (url.origin !== baseOrigin) return null;
+      const path = url.pathname.replace(/\/+$/, '');
+      return EDIT_PATHS.includes(path) ? path : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const affectedBrowseIds = (
+    path: string,
+    body: Record<string, unknown>,
+  ): string[] => {
+    const listId = (value: unknown): string[] =>
+      typeof value === 'string' && value
+        ? ['VL' + value.replace(/^VL/, '')]
+        : [];
+    if (path.endsWith('/playlist/create')) return LIBRARY_BROWSE_IDS;
+    if (path.endsWith('/playlist/delete')) {
+      return [...listId(body.playlistId), ...LIBRARY_BROWSE_IDS];
+    }
+    if (path.endsWith('/edit_playlist')) {
+      const actions = Array.isArray(body.actions) ? body.actions : [];
+      const songsOnly = actions.every((action) =>
+        SONG_ONLY_ACTION.test(String(asRecord(action)?.action)),
+      );
+      return [
+        ...listId(body.playlistId),
+        ...(songsOnly ? [] : LIBRARY_BROWSE_IDS),
+      ];
+    }
+    const target = asRecord(body.target);
+    if (target?.videoId) return ['VLLM', 'FEmusic_liked_videos'];
+    if (target?.playlistId) {
+      return [...listId(target.playlistId), ...LIBRARY_BROWSE_IDS];
+    }
+    return [];
+  };
+
+  const invalidate = async (
+    accountId: string,
+    browseIds: string[],
+  ): Promise<void> => {
+    if (browseIds.length === 0) return;
+    editSequence += 1;
+    for (const browseId of browseIds) {
+      editedAt.set(editStamp(accountId, browseId), editSequence);
+    }
+    await enqueueWrite(async () => {
+      const keys = storage.keys
+        ? await storage.keys()
+        : (await storage.entries()).map((entry) => entry.key);
+      for (const key of keys) {
+        const parts = cacheKeyParts(key);
+        if (parts?.accountId !== accountId) continue;
+        if (browseIds.includes(parts.browseId)) await storage.delete(key);
+      }
+    });
+  };
+
+  const fetchEdit = async (
+    path: string,
+    input: RequestInfo | URL,
+    init?: RequestInit,
+  ): Promise<Response> => {
+    // Read the body before the request consumes it.
+    const request = await readJsonRequest(input, init).catch(() => null);
+    const accountId = readAccountId();
+    const response = await nativeFetch(input, init);
+    if (request && accountId && response?.status === 200) {
+      try {
+        const result = parseJsonObject(await response.clone().text());
+        const failed =
+          !result ||
+          Boolean(result.error) ||
+          (typeof result.status === 'string' &&
+            result.status !== 'STATUS_SUCCEEDED');
+        if (!failed) {
+          await invalidate(accountId, affectedBrowseIds(path, request.body));
+        }
+      } catch {}
+    }
+    return response;
+  };
+
   const triggerRevalidate = (
     input: RequestInfo | URL,
     init: RequestInit | undefined,
     key: string,
+    servedText: string,
   ): void => {
     let promise: Promise<void>;
+    const startedAt = editSequence;
+    const revalidation = ++revalidationSequence;
+    latestRevalidation.set(key, revalidation);
     try {
       promise = Promise.resolve(nativeFetch(input, init))
         .then(async (response) => {
           if (!response || response.status !== 200) return;
           const text = await response.text();
-          await storeJsonText(key, text);
+          await storeJsonText(key, text, startedAt);
+          refreshOpenList(key, servedText, text, startedAt, revalidation);
         })
         .catch(() => undefined);
     } catch {
@@ -1078,7 +1364,11 @@ export function installPageCache(
     track(promise);
   };
 
-  const cacheResponseClone = (key: string, response: Response): void => {
+  const cacheResponseClone = (
+    key: string,
+    response: Response,
+    startedAt: number,
+  ): void => {
     let cloned: Response;
     try {
       cloned = response.clone();
@@ -1088,7 +1378,7 @@ export function installPageCache(
     const promise = cloned
       .text()
       .then(async (text) => {
-        await storeJsonText(key, text);
+        await storeJsonText(key, text, startedAt);
       })
       .catch(() => undefined);
     track(promise);
@@ -1098,6 +1388,8 @@ export function installPageCache(
     input: RequestInfo | URL,
     init?: RequestInit,
   ): Promise<Response> => {
+    const editPath = resolveEditPath(input);
+    if (editPath) return fetchEdit(editPath, input, init);
     const info = await inspectBrowseRequest(input, init).catch(() => null);
     if (info) {
       const key = buildCacheKey(info.body, info.accountId);
@@ -1118,7 +1410,7 @@ export function installPageCache(
               Promise.resolve(storage.touch(key, now())).catch(() => undefined),
             );
           } catch {}
-          triggerRevalidate(input, init, key);
+          triggerRevalidate(input, init, key, entry.body);
           try {
             return makeJsonResponse(entry.body);
           } catch {}
@@ -1130,10 +1422,11 @@ export function installPageCache(
             await storage.delete(key);
           } catch {}
         }
+        const startedAt = editSequence;
         const response = await nativeFetch(input, init);
         if (response && response.status === 200) {
           try {
-            cacheResponseClone(key, response);
+            cacheResponseClone(key, response, startedAt);
           } catch {}
         }
         return response;
