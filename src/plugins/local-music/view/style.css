@@ -42,6 +42,8 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page {
   overflow-y: auto;
   overscroll-behavior: contain;
   overflow-anchor: none;
+  /* Con o sin barra de desplazamiento, el contenido no se mueve. */
+  scrollbar-gutter: stable;
 }
 
 .lm-content {
@@ -298,7 +300,7 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page {
 .lm-thumb {
   width: 48px;
   height: 48px;
-  border-radius: 4px;
+  border-radius: 8px;
 }
 .lm-thumb img,
 .lm-cover img {
@@ -540,25 +542,28 @@ html[data-local-music-bar] ytmusic-miniplayer > * {
   justify-content: center;
 }
 .lm-classic .lm-cover {
-  width: 71px;
+  width: 40px;
   height: 40px;
-  border-radius: 2px;
+  border-radius: 8px;
 }
 .lm-classic .lm-info-text {
-  flex: 0 1 300px;
-  width: 300px;
+  flex: 0 1 auto;
 }
 .lm-classic .lm-info-title {
+  height: 19px;
   font-size: 16px;
   font-weight: 500;
+  line-height: 19px;
 }
 .lm-classic .lm-info-byline {
+  height: 19px;
+  line-height: 19px;
   font-size: 16px;
   color: rgba(255, 255, 255, 0.7);
 }
 /* El hueco de «me gusta» y el menú, para que nada se mueva. */
 .lm-classic .lm-info-spacer {
-  flex: 0 1 134px;
+  flex: 0 1 139px;
 }
 .lm-classic .lm-volume {
   right: 0;
@@ -621,7 +626,7 @@ html[data-local-music-bar] ytmusic-miniplayer > * {
   left: 16px;
 }
 .lm-mini .lm-cover {
-  width: 85px;
+  width: 48px;
   height: 48px;
   border-radius: 8px;
 }

@@ -105,3 +105,14 @@ export const ensureSingleEntry = <T>(host: EntryHost<T>): T => {
   host.append(created);
   return created;
 };
+
+/** La entrada «Biblioteca» de la guía, por sus datos (no por el idioma). */
+export const isLibraryData = (data: unknown) => {
+  const value = data as
+    | { targetId?: string; icon?: { iconType?: string } }
+    | undefined;
+  return (
+    value?.targetId === 'library-guide-item' ||
+    value?.icon?.iconType === 'TAB_BOOKMARK'
+  );
+};

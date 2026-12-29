@@ -1,7 +1,7 @@
 // «Música local» en el menú lateral, abierto y compacto. Se usa el mismo
 // componente que las demás entradas para heredar el tema.
 import { ENTRY_ICON, ENTRY_ICON_ACTIVE } from './icons';
-import { ensureSingleEntry } from './logic';
+import { ensureSingleEntry, isLibraryData } from './logic';
 
 const MARK = 'data-local-music-entry';
 type Entry = HTMLElement & {
@@ -16,6 +16,13 @@ export const createSidebarEntry = (label: () => string, open: () => void) => {
   let frame = 0;
   let disposed = false;
   let stolen: Entry[] = [];
+  // El icono relleno no sigue a «active» cuando se cambia desde fuera.
+  const fillIcon = (entry: Entry, value: boolean) => {
+    const icon = entry.querySelector<HTMLElement & { active?: boolean }>(
+      'yt-icon',
+    );
+    if (icon) icon.active = value;
+  };
   const observed = new Set<Node>();
 
   const paint = (entry: Element) => {
@@ -63,6 +70,7 @@ export const createSidebarEntry = (label: () => string, open: () => void) => {
         // El resaltado sale de la propiedad, no solo del atributo.
         entry.active = false;
         entry.removeAttribute('active');
+        fillIcon(entry, false);
         entry
           .querySelector('tp-yt-paper-item')
           ?.setAttribute('aria-current', 'false');
@@ -111,6 +119,13 @@ export const createSidebarEntry = (label: () => string, open: () => void) => {
           formattedTitle: { runs: [{ text: label() }] },
           icon: { iconType: 'TAB_BOOKMARK' },
         };
+      // Justo después de «Biblioteca», nunca entre las listas del usuario.
+      const library = [
+        ...guide.querySelectorAll<Entry>(
+          `ytmusic-guide-entry-renderer:not([${MARK}])`,
+        ),
+      ].find((other) => isLibraryData(other.data));
+      if (library && library.nextElementSibling !== entry) library.after(entry);
       paint(entry);
       if (added) schedule();
     }
@@ -129,14 +144,16 @@ export const createSidebarEntry = (label: () => string, open: () => void) => {
         const taken = document.querySelector(
           `ytmusic-guide-entry-renderer[active]:not([${MARK}])`,
         );
-        if (!taken)
-          for (const entry of stolen) {
+        for (const entry of stolen) {
+          if (!taken) {
             entry.active = true;
             entry.setAttribute('active', '');
             entry
               .querySelector('tp-yt-paper-item')
               ?.setAttribute('aria-current', 'true');
           }
+          fillIcon(entry, entry.hasAttribute('active'));
+        }
         stolen = [];
       }
       syncActive();

@@ -305,6 +305,9 @@ export const Page = (props: { store: ViewStore }) => {
           >
             <p class="lm-banner">{text('load-failed')}</p>
           </Show>
+          <Show when={store.state().warning === 'folder-unreadable'}>
+            <p class="lm-banner">{text('folder-unreadable')}</p>
+          </Show>
         </div>
         <Show when={folders().length}>
           <div class="lm-tools">

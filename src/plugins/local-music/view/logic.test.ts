@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import {
   ensureSingleEntry,
+  isLibraryData,
   formatTime,
   loadAllTracks,
   ROW_HEIGHT,
@@ -106,4 +107,11 @@ test('cada aviso tiene texto en español y en inglés', () => {
   expect(Object.keys(es.plugins['local-music'].view)).toEqual(
     Object.keys(en.plugins['local-music'].view),
   );
+});
+
+test('«Biblioteca» se reconoce sin depender del idioma', () => {
+  expect(isLibraryData({ targetId: 'library-guide-item' })).toBe(true);
+  expect(isLibraryData({ icon: { iconType: 'TAB_BOOKMARK' } })).toBe(true);
+  expect(isLibraryData({ icon: { iconType: 'TAB_HOME' } })).toBe(false);
+  expect(isLibraryData(undefined)).toBe(false);
 });
