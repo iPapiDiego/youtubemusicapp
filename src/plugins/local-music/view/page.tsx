@@ -10,8 +10,10 @@ import {
   Show,
 } from 'solid-js';
 
+import { Cover } from './cover';
 import { Icon, ICONS } from './icons';
 import {
+  durationParts,
   ROW_HEIGHT,
   rowDuration,
   rowKeyTarget,
@@ -21,36 +23,6 @@ import {
 import { text, type ViewStore } from './store';
 
 import type { LocalTrack } from '../types';
-
-const COVER_DELAY_MS = 120;
-const MAX_COVERS = 600;
-
-const Cover = (props: { store: ViewStore; id: string }) => {
-  const [url, setUrl] = createSignal(props.store.covers.get(props.id) ?? null);
-  onMount(() => {
-    if (props.store.covers.has(props.id)) return;
-    let alive = true;
-    // Al pasar de largo no se pide: solo lo que se queda a la vista.
-    const timer = window.setTimeout(() => {
-      props.store.player.loadCover(props.id).then((image) => {
-        const { covers } = props.store;
-        if (covers.size >= MAX_COVERS)
-          covers.delete(covers.keys().next().value!);
-        covers.set(props.id, image?.src ?? null);
-        if (alive) setUrl(image?.src ?? null);
-      });
-    }, COVER_DELAY_MS);
-    onCleanup(() => {
-      alive = false;
-      window.clearTimeout(timer);
-    });
-  });
-  return (
-    <Show fallback={<Icon d={ICONS.note} />} when={url()}>
-      {(src) => <img alt="" draggable={false} src={src()} />}
-    </Show>
-  );
-};
 
 const Row = (props: {
   store: ViewStore;
@@ -75,6 +47,7 @@ const Row = (props: {
       class="lm-row"
       classList={{
         'lm-current': current(),
+        'lm-sounding': sounding(),
         'lm-unavailable': !props.track.available,
       }}
       data-index={props.index}
@@ -92,7 +65,9 @@ const Row = (props: {
       tabindex={props.tabbable ? 0 : -1}
     >
       <div class="lm-thumb">
-        <Cover id={props.track.id} store={props.store} />
+        <Show keyed when={props.store.artVersion() + 1}>
+          <Cover id={props.track.id} store={props.store} />
+        </Show>
         <button
           aria-label={text(sounding() ? 'pause-song' : 'play-song', {
             title: props.track.title,
@@ -103,7 +78,17 @@ const Row = (props: {
           tabindex={-1}
           type="button"
         >
-          <Icon d={sounding() ? ICONS.pause : ICONS.play} />
+          <Show
+            fallback={<Icon d={ICONS.play} />}
+            when={sounding()}
+          >
+            <span class="lm-speaker">
+              <Icon d={ICONS.volume} />
+            </span>
+            <span class="lm-halt">
+              <Icon d={ICONS.pause} />
+            </span>
+          </Show>
         </button>
       </div>
       <div class="lm-names">
@@ -111,11 +96,13 @@ const Row = (props: {
           {props.track.title}
         </div>
         <div class="lm-artist" title={props.track.artist}>
-          {props.track.artist}
+          {[
+            props.track.artist,
+            props.store.order() === 'album' ? props.track.album : '',
+          ]
+            .filter(Boolean)
+            .join(' • ')}
         </div>
-      </div>
-      <div class="lm-album" title={props.track.album}>
-        {props.track.album}
       </div>
       <div class="lm-duration">{rowDuration(props.track.duration)}</div>
     </div>
@@ -126,6 +113,8 @@ export const Page = (props: { store: ViewStore }) => {
   const { store } = props;
   let scroller: HTMLDivElement;
   let list: HTMLDivElement;
+  let content: HTMLDivElement;
+  const [listTop, setListTop] = createSignal(0);
   const [scrollTop, setScrollTop] = createSignal(0);
   const [height, setHeight] = createSignal(window.innerHeight);
   const [focusIndex, setFocusIndex] = createSignal(0);
@@ -133,9 +122,20 @@ export const Page = (props: { store: ViewStore }) => {
   const folders = () => store.state().folders;
   const offline = () => folders().filter((folder) => !folder.available);
 
+  // Dónde empieza la lista dentro del desplazamiento (cambia con los avisos
+  // y al pasar de dos columnas a una).
+  const measure = () => {
+    setHeight(scroller.clientHeight);
+    setListTop(
+      list.getBoundingClientRect().top -
+        scroller.getBoundingClientRect().top +
+        scroller.scrollTop,
+    );
+  };
   onMount(() => {
-    const observer = new ResizeObserver(() => setHeight(scroller.clientHeight));
+    const observer = new ResizeObserver(measure);
     observer.observe(scroller);
+    observer.observe(content);
     onCleanup(() => observer.disconnect());
   });
   // Una búsqueda u orden nuevos empiezan arriba.
@@ -144,7 +144,7 @@ export const Page = (props: { store: ViewStore }) => {
       [store.search, store.order],
       () => {
         setFocusIndex(0);
-        if (scrollTop() > list.offsetTop) scroller.scrollTop = list.offsetTop;
+        if (scrollTop() > listTop()) scroller.scrollTop = listTop();
       },
       { defer: true },
     ),
@@ -153,7 +153,7 @@ export const Page = (props: { store: ViewStore }) => {
   const range = createMemo(() =>
     virtualRange(
       store.tracks().length,
-      scrollTop() - (list?.offsetTop ?? 0),
+      scrollTop() - listTop(),
       height(),
     ),
   );
@@ -166,7 +166,7 @@ export const Page = (props: { store: ViewStore }) => {
     if (focus >= first && focus < last) return focus;
     return Math.min(
       store.tracks().length - 1,
-      Math.max(first, Math.ceil((scrollTop() - list.offsetTop) / ROW_HEIGHT)),
+      Math.max(first, Math.ceil((scrollTop() - listTop()) / ROW_HEIGHT)),
     );
   };
 
@@ -183,7 +183,7 @@ export const Page = (props: { store: ViewStore }) => {
     event.preventDefault();
     event.stopPropagation();
     const rowOffset = target * ROW_HEIGHT;
-    const top = list.offsetTop + rowOffset;
+    const top = listTop() + rowOffset;
     if (top < scroller.scrollTop) scroller.scrollTop = top;
     else if (top + ROW_HEIGHT > scroller.scrollTop + scroller.clientHeight)
       scroller.scrollTop = top + ROW_HEIGHT - scroller.clientHeight;
@@ -196,6 +196,35 @@ export const Page = (props: { store: ViewStore }) => {
 
   const orders: SortOrder[] = ['title', 'artist', 'album'];
 
+  const totals = () => {
+    const { count, seconds } = store.summary();
+    const { hours, minutes } = durationParts(seconds);
+    return [
+      text('songs', { count: count || store.total() }),
+      [
+        hours ? text('hours', { count: hours }) : '',
+        minutes ? text('minutes', { count: minutes }) : '',
+      ]
+        .filter(Boolean)
+        .join(text('and')),
+    ]
+      .filter(Boolean)
+      .join(' • ');
+  };
+  // La carátula de la canción que suena; si no suena ninguna, el mosaico.
+  const headArt = () => {
+    const { owner, track } = store.playing();
+    return owner === 'local' && track ? [track] : store.mosaic();
+  };
+  const listSounding = () => {
+    const { owner, paused } = store.playing();
+    return owner === 'local' && !paused;
+  };
+  const togglePlay = () => {
+    if (store.playing().owner === 'local') store.player.toggle();
+    else store.playAll();
+  };
+
   return (
     <div
       class="lm-scroller"
@@ -204,188 +233,225 @@ export const Page = (props: { store: ViewStore }) => {
         scroller = element;
       }}
     >
-      <div class="lm-content">
-        <h1 class="lm-title">{text('title')}</h1>
-        <Show when={folders().length}>
-          <div class="lm-subtitle">
-            {text('songs', { count: store.total() })}
-          </div>
-          <div class="lm-actions">
-            <button
-              class="lm-button lm-primary"
-              disabled={!store.tracks().length}
-              onClick={() => store.playAll()}
-              type="button"
+      <div
+        class="lm-content"
+        classList={{ 'lm-bare': !folders().length }}
+        ref={(element) => {
+          content = element;
+        }}
+      >
+        <div class="lm-head">
+          <Show when={folders().length}>
+            <div
+              aria-hidden="true"
+              class="lm-art"
+              classList={{ 'lm-mosaic': headArt().length > 1 }}
             >
-              <Icon d={ICONS.play} size={20} />
-              {text('play')}
-            </button>
-            <button
-              class="lm-button"
-              disabled={!store.tracks().length}
-              onClick={() => store.shuffleAll()}
-              type="button"
-            >
-              <Icon d={ICONS.shuffle} size={20} />
-              {text('shuffle')}
-            </button>
-            <button
-              aria-expanded={managing()}
-              class="lm-button"
-              onClick={() => setManaging(!managing())}
-              type="button"
-            >
-              <Icon d={ICONS.folder} size={20} />
-              {text('folders')}
-            </button>
-          </div>
-        </Show>
-        <Show when={managing() && folders().length}>
-          <div class="lm-folders">
-            <ul>
-              <For each={folders()}>
-                {(folder) => (
-                  <li>
-                    <Icon d={ICONS.folder} />
-                    <span class="lm-folder-name">{folder.name}</span>
-                    <Show when={!folder.available}>
-                      <span class="lm-folder-missing">
-                        {text('folder-missing')}
-                      </span>
-                    </Show>
-                    <button
-                      aria-label={`${text('remove')}: ${folder.name}`}
-                      class="lm-button lm-flat"
-                      onClick={() => store.removeFolder(folder.id)}
-                      type="button"
-                    >
-                      {text('remove')}
-                    </button>
-                  </li>
-                )}
-              </For>
-            </ul>
-            <p class="lm-note">{text('remove-note')}</p>
+              <Show keyed when={store.artVersion() + 1}>
+                <For each={headArt()}>
+                  {(track) => (
+                    <div class="lm-art-tile">
+                      <Cover id={track.id} store={store} />
+                    </div>
+                  )}
+                </For>
+              </Show>
+            </div>
+          </Show>
+          <h1 class="lm-title">{text('title')}</h1>
+          <Show when={folders().length}>
+            <div class="lm-kind">{text('kind')}</div>
+            <div class="lm-subtitle">{totals()}</div>
+            <div class="lm-description">
+              {folders()
+                .map((folder) => folder.name)
+                .join(', ')}
+            </div>
             <div class="lm-actions">
               <button
-                class="lm-button"
-                disabled={store.state().scanning}
+                aria-label={text('shuffle')}
+                class="lm-round lm-shuffle-all"
+                disabled={!store.tracks().length}
+                onClick={() => store.shuffleAll()}
+                title={text('shuffle')}
+                type="button"
+              >
+                <Icon d={ICONS.shuffle} size={20} />
+              </button>
+              <button
+                aria-label={text(listSounding() ? 'pause' : 'play')}
+                class="lm-round lm-play-all"
+                disabled={!store.tracks().length}
+                onClick={togglePlay}
+                title={text(listSounding() ? 'pause' : 'play')}
+                type="button"
+              >
+                <Icon d={listSounding() ? ICONS.pause : ICONS.play} size={32} />
+              </button>
+              <button
+                aria-expanded={managing()}
+                aria-label={text('folders')}
+                class="lm-round lm-manage"
+                onClick={() => {
+                  setManaging(!managing());
+                  if (managing()) scroller.scrollTop = 0;
+                }}
+                title={text('folders')}
+                type="button"
+              >
+                <Icon d={ICONS.folder} size={20} />
+              </button>
+            </div>
+            <div class="lm-tools">
+              <label class="lm-search">
+                <Icon d={ICONS.search} size={20} />
+                <input
+                  aria-label={text('search')}
+                  maxlength={200}
+                  onInput={(event) =>
+                    store.setSearch(event.currentTarget.value)
+                  }
+                  onKeyDown={(event) => event.stopPropagation()}
+                  placeholder={text('search')}
+                  spellcheck={false}
+                  type="text"
+                  value={store.search()}
+                />
+              </label>
+              <div aria-label={text('sort-label')} class="lm-chips" role="group">
+                <For each={orders}>
+                  {(value) => (
+                    <button
+                      aria-pressed={store.order() === value}
+                      class="lm-chip"
+                      onClick={() => store.setOrder(value)}
+                      type="button"
+                    >
+                      {text(`sort-${value}`)}
+                    </button>
+                  )}
+                </For>
+              </div>
+            </div>
+          </Show>
+        </div>
+        <div class="lm-main">
+          <Show when={managing() && folders().length}>
+            <div class="lm-folders">
+              <ul>
+                <For each={folders()}>
+                  {(folder) => (
+                    <li>
+                      <Icon d={ICONS.folder} />
+                      <span class="lm-folder-name">{folder.name}</span>
+                      <Show when={!folder.available}>
+                        <span class="lm-folder-missing">
+                          {text('folder-missing')}
+                        </span>
+                      </Show>
+                      <button
+                        aria-label={`${text('remove')}: ${folder.name}`}
+                        class="lm-button lm-flat"
+                        onClick={() => store.removeFolder(folder.id)}
+                        type="button"
+                      >
+                        {text('remove')}
+                      </button>
+                    </li>
+                  )}
+                </For>
+              </ul>
+              <p class="lm-note">{text('remove-note')}</p>
+              <div class="lm-actions">
+                <button
+                  class="lm-button"
+                  disabled={store.state().scanning}
+                  onClick={store.chooseFolder}
+                  type="button"
+                >
+                  {text('add-folder')}
+                </button>
+                <button
+                  class="lm-button"
+                  disabled={store.state().scanning}
+                  onClick={store.rescan}
+                  type="button"
+                >
+                  {text('rescan')}
+                </button>
+              </div>
+            </div>
+          </Show>
+          <div aria-live="polite" class="lm-status">
+            <For each={offline()}>
+              {(folder) => (
+                <p class="lm-banner">
+                  {text('disconnected', { name: folder.name })}
+                </p>
+              )}
+            </For>
+            <Show when={store.state().scanning}>
+              <p class="lm-banner">
+                <span aria-hidden="true" class="lm-spinner" />
+                {text('scanning')}
+              </p>
+            </Show>
+            <Show
+              when={store.failed() || store.state().warning === 'scan-failed'}
+            >
+              <p class="lm-banner">{text('load-failed')}</p>
+            </Show>
+            <Show when={store.state().warning === 'folder-unreadable'}>
+              <p class="lm-banner">{text('folder-unreadable')}</p>
+            </Show>
+          </div>
+          <Show when={store.loaded() && !folders().length}>
+            <div class="lm-empty">
+              <Icon d={ICONS.folder} size={48} />
+              <p>{text('empty')}</p>
+              <button
+                class="lm-button lm-primary"
                 onClick={store.chooseFolder}
                 type="button"
               >
-                {text('add-folder')}
-              </button>
-              <button
-                class="lm-button"
-                disabled={store.state().scanning}
-                onClick={store.rescan}
-                type="button"
-              >
-                {text('rescan')}
+                {text('choose-folder')}
               </button>
             </div>
-          </div>
-        </Show>
-        <div aria-live="polite" class="lm-status">
-          <For each={offline()}>
-            {(folder) => (
-              <p class="lm-banner">
-                {text('disconnected', { name: folder.name })}
-              </p>
-            )}
-          </For>
-          <Show when={store.state().scanning}>
-            <p class="lm-banner">
-              <span aria-hidden="true" class="lm-spinner" />
-              {text('scanning')}
-            </p>
           </Show>
           <Show
-            when={store.failed() || store.state().warning === 'scan-failed'}
+            when={
+              store.loaded() &&
+              folders().length &&
+              !store.state().scanning &&
+              !store.tracks().length
+            }
           >
-            <p class="lm-banner">{text('load-failed')}</p>
-          </Show>
-          <Show when={store.state().warning === 'folder-unreadable'}>
-            <p class="lm-banner">{text('folder-unreadable')}</p>
-          </Show>
-        </div>
-        <Show when={folders().length}>
-          <div class="lm-tools">
-            <label class="lm-search">
-              <Icon d={ICONS.search} />
-              <input
-                aria-label={text('search')}
-                maxlength={200}
-                onInput={(event) => store.setSearch(event.currentTarget.value)}
-                onKeyDown={(event) => event.stopPropagation()}
-                placeholder={text('search')}
-                spellcheck={false}
-                type="text"
-                value={store.search()}
-              />
-            </label>
-            <div aria-label={text('sort-label')} class="lm-chips" role="group">
-              <For each={orders}>
-                {(value) => (
-                  <button
-                    aria-pressed={store.order() === value}
-                    class="lm-chip"
-                    onClick={() => store.setOrder(value)}
-                    type="button"
-                  >
-                    {text(`sort-${value}`)}
-                  </button>
-                )}
-              </For>
+            <div class="lm-empty">
+              <p>{text(store.search() ? 'no-results' : 'no-songs')}</p>
             </div>
+          </Show>
+          <div
+            aria-label={text('song-list')}
+            class="lm-list"
+            onKeyDown={onListKey}
+            ref={(element) => {
+              list = element;
+            }}
+            role="list"
+            style={{ height: `${store.tracks().length * ROW_HEIGHT}px` }}
+          >
+            <For each={visible()}>
+              {(track, position) => (
+                <Row
+                  index={range().first + position()}
+                  onFocus={() => setFocusIndex(range().first + position())}
+                  store={store}
+                  tabbable={tabbable() === range().first + position()}
+                  track={track}
+                />
+              )}
+            </For>
           </div>
-        </Show>
-        <Show when={store.loaded() && !folders().length}>
-          <div class="lm-empty">
-            <Icon d={ICONS.folder} size={48} />
-            <p>{text('empty')}</p>
-            <button
-              class="lm-button lm-primary"
-              onClick={store.chooseFolder}
-              type="button"
-            >
-              {text('choose-folder')}
-            </button>
-          </div>
-        </Show>
-        <Show
-          when={
-            store.loaded() &&
-            folders().length &&
-            !store.state().scanning &&
-            !store.tracks().length
-          }
-        >
-          <div class="lm-empty">
-            <p>{text(store.search() ? 'no-results' : 'no-songs')}</p>
-          </div>
-        </Show>
-        <div
-          aria-label={text('song-list')}
-          class="lm-list"
-          onKeyDown={onListKey}
-          ref={(element) => {
-            list = element;
-          }}
-          role="list"
-          style={{ height: `${store.tracks().length * ROW_HEIGHT}px` }}
-        >
-          <For each={visible()}>
-            {(track, position) => (
-              <Row
-                index={range().first + position()}
-                onFocus={() => setFocusIndex(range().first + position())}
-                store={store}
-                tabbable={tabbable() === range().first + position()}
-                track={track}
-              />
-            )}
-          </For>
         </div>
       </div>
     </div>

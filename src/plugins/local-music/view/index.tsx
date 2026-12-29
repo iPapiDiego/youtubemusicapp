@@ -7,6 +7,7 @@ import { t } from '@/i18n';
 import { Bar, type BarVariant, type VolumeControl } from './bar';
 import { createSidebarEntry } from './entry';
 import { Page } from './page';
+import { PlayerView } from './player-view';
 import { createViewStore } from './store';
 
 interface YoutubeVolume {
@@ -19,6 +20,7 @@ interface YoutubeVolume {
 
 const OPEN_ATTR = 'data-local-music-page';
 const BAR_ATTR = 'data-local-music-bar';
+const PLAYER_ATTR = 'data-local-music-player';
 const BAR_HEIGHT = 72;
 const GUIDE_WIDTH = 240;
 
@@ -102,6 +104,12 @@ export const startView = () => {
     const page = host('lm-page');
     const bar = host('lm-bar');
     const toast = host('lm-toast');
+    const playerView = host('lm-player');
+    playerView.setAttribute('role', 'region');
+    playerView.setAttribute(
+      'aria-label',
+      t('plugins.local-music.view.player-view'),
+    );
     page.setAttribute('role', 'region');
     page.setAttribute('aria-label', t('plugins.local-music.view.title'));
     toast.setAttribute('role', 'status');
@@ -129,6 +137,9 @@ export const startView = () => {
       page.style.left = `${left}px`;
       page.style.top = `${top || 0}px`;
       page.style.bottom = `${bottom}px`;
+      playerView.style.left = page.style.left;
+      playerView.style.top = page.style.top;
+      playerView.style.bottom = page.style.bottom;
       toast.style.bottom = `${bottom + 16}px`;
 
       const real = realBar();
@@ -148,32 +159,56 @@ export const startView = () => {
     );
 
     let popping = 0;
-    const show = (push: boolean) => {
-      if (push && !marked.has(entryKey())) {
-        history.pushState(history.state, '', location.href);
-        marked.add(entryKey());
-      }
-      // La página del reproductor de YouTube taparía la nuestra.
+    // La página del reproductor de YouTube taparía la nuestra.
+    const closeYoutubePlayer = () => {
       if (layout()?.hasAttribute('player-page-open'))
         document
           .querySelector<HTMLElement>(
             '.toggle-player-page-button.ytmusic-player-bar',
           )
           ?.click();
+    };
+    const show = (push: boolean) => {
+      if (push && !marked.has(entryKey())) {
+        history.pushState(history.state, '', location.href);
+        marked.add(entryKey());
+      }
+      closeYoutubePlayer();
+      store.setPlayerOpen(false);
       store.setOpen(true);
     };
-    const hide = () => store.setOpen(false);
+    const hide = () => {
+      store.setPlayerOpen(false);
+      store.setOpen(false);
+    };
+    // El reproductor local se abre encima; «atrás» o el menú lo cierran.
+    const openPlayer = () => {
+      if (!barShown()) return;
+      closeYoutubePlayer();
+      store.setPlayerOpen(true);
+    };
+    const closePlayer = () => store.setPlayerOpen(false);
+    const togglePlayer = () =>
+      store.playerOpen() ? closePlayer() : openPlayer();
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !store.playerOpen()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      closePlayer();
+    };
 
     const onPop = () => {
       window.clearTimeout(popping);
       popping = 0;
+      store.setPlayerOpen(false);
       if (!marked.has(entryKey())) {
-        hide();
+        store.setOpen(false);
         return;
       }
       // YouTube puede recargar la página de debajo al volver: no es salir.
       popping = window.setTimeout(() => (popping = 0), 1500);
-      show(false);
+      closeYoutubePlayer();
+      store.setOpen(true);
     };
     const onNavigateStart = () => {
       if (!popping) hide();
@@ -202,6 +237,7 @@ export const startView = () => {
     const onVolume = () => volume.refresh();
 
     window.addEventListener('popstate', onPop);
+    window.addEventListener('keydown', onEscape, true);
     window.addEventListener('resize', relayout);
     document.addEventListener('yt-navigate-start', onNavigateStart);
     document.addEventListener('yt-navigate-finish', onPage);
@@ -219,7 +255,7 @@ export const startView = () => {
       () => (
         <Show when={barShown()}>
           <Bar
-            onOpen={() => show(true)}
+            onOpen={togglePlayer}
             store={store}
             variant={variant}
             volume={volume.control}
@@ -237,6 +273,19 @@ export const startView = () => {
       toast,
     );
 
+    const disposePlayer = render(() => <PlayerView store={store} />, playerView);
+
+    createEffect(() => {
+      const open = store.playerOpen();
+      root.toggleAttribute(PLAYER_ATTR, open);
+      playerView.classList.toggle('lm-open', open);
+      playerView.inert = !open;
+      if (open) place();
+    });
+    // Si vuelve YouTube, el reproductor local se cierra solo.
+    createEffect(() => {
+      if (!barShown()) store.setPlayerOpen(false);
+    });
     createEffect(() => {
       const open = store.open();
       root.toggleAttribute(OPEN_ATTR, open);
@@ -254,6 +303,7 @@ export const startView = () => {
     });
     stop = () => {
       window.removeEventListener('popstate', onPop);
+      window.removeEventListener('keydown', onEscape, true);
       window.removeEventListener('resize', relayout);
       document.removeEventListener('yt-navigate-start', onNavigateStart);
       document.removeEventListener('yt-navigate-finish', onPage);
@@ -267,12 +317,15 @@ export const startView = () => {
       disposePage();
       disposeBar();
       disposeToast();
+      disposePlayer();
       disposeRoot();
+      playerView.remove();
       page.remove();
       bar.remove();
       toast.remove();
       root.removeAttribute(OPEN_ATTR);
       root.removeAttribute(BAR_ATTR);
+      root.removeAttribute(PLAYER_ATTR);
     };
   });
 };

@@ -55,6 +55,9 @@ export const setShuffle = (
   return { ...queue, shuffle, order } as Queue;
 };
 
+export const playOrder = (queue: LocalQueue): readonly string[] =>
+  (queue as Queue).order;
+
 export const setRepeat = (
   queue: LocalQueue,
   repeat: RepeatMode,

@@ -45,6 +45,8 @@ const isEditing = (target: EventTarget | null) =>
 const loadImage = (url: string) =>
   new Promise<HTMLImageElement | null>((resolve) => {
     const image = new Image();
+    // Con CORS para poder pintarla en un lienzo (fondo y color del tema).
+    image.crossOrigin = 'anonymous';
     image.onload = () => resolve(image);
     image.onerror = () => resolve(null);
     image.src = url;
@@ -251,6 +253,7 @@ export const startPlayer = (api: MusicPlayer) => {
   const loadCover = createCoverLoader(loadImage);
   window.localMusicPlayer = Object.freeze({
     play: engine.play,
+    jump: engine.jump,
     toggle: engine.toggle,
     pause: engine.pause,
     resume: engine.resume,

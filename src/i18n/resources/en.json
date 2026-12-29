@@ -762,7 +762,18 @@
         "seek": "Seek",
         "repeat-off": "Repeat all",
         "repeat-all": "Repeat one",
-        "repeat-one": "Turn repeat off"
+        "repeat-one": "Turn repeat off",
+        "kind": "Local playlist",
+        "hours_one": "{{count}} hour",
+        "hours_other": "{{count}} hours",
+        "minutes_one": "{{count}} minute",
+        "minutes_other": "{{count}} minutes",
+        "and": " and ",
+        "up-next": "Up next",
+        "playing-from": "Playing from",
+        "player-view": "Local music player",
+        "open-player": "Open player",
+        "close-player": "Close player"
       }
     },
     "page-cache": {

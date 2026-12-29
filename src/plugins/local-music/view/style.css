@@ -6,11 +6,22 @@ html[data-local-music-page] #browse-page > :not([id^='better-lyrics-kawarp']),
 html[data-local-music-page] #search-page > :not([id^='better-lyrics-kawarp']) {
   visibility: hidden !important;
 }
-html[data-local-music-page] ytmusic-content-update-chip {
+/* Con el reproductor abierto lo de debajo se aparta mientras sube. */
+html[data-local-music-player] #browse-page > :not([id^='better-lyrics-kawarp']),
+html[data-local-music-player] #search-page > :not([id^='better-lyrics-kawarp']) {
+  visibility: hidden !important;
+  opacity: 0 !important;
+  transition:
+    opacity 0.25s,
+    visibility 0s linear 0.25s !important;
+}
+html[data-local-music-page] ytmusic-content-update-chip,
+html[data-local-music-player] ytmusic-content-update-chip {
   display: none !important;
 }
 
 .lm-page,
+.lm-player,
 .lm-bar,
 .lm-toast {
   position: fixed;
@@ -18,19 +29,27 @@ html[data-local-music-page] ytmusic-content-update-chip {
   font-family: Roboto, 'Noto Naskh Arabic UI', Arial, sans-serif;
 }
 
+/* El reproductor la cubre al subir: se recorta al mismo ritmo. */
 .lm-page {
   right: 0;
   z-index: 1;
   visibility: hidden;
+  clip-path: inset(0 0 0 0);
+  transition: clip-path 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .lm-page.lm-open {
   visibility: visible;
 }
-ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page {
+html[data-local-music-player] .lm-page {
+  clip-path: inset(0 0 100% 0);
+}
+ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page,
+ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-player {
   visibility: hidden;
 }
 
 .lm-page svg,
+.lm-player svg,
 .lm-bar svg {
   display: block;
   flex: none;
@@ -44,40 +63,101 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page {
   overflow-anchor: none;
   /* Con o sin barra de desplazamiento, el contenido no se mueve. */
   scrollbar-gutter: stable;
+  container-type: size;
 }
 
+/* Estrecho: la cabecera centrada encima de la lista, como una lista real. */
 .lm-content {
   box-sizing: border-box;
-  max-width: 1100px;
+  max-width: 868px;
   margin: 0 auto;
-  padding: 24px 32px 32px;
+  padding: 0 clamp(24px, 7cqw, 56px) 32px;
+}
+
+.lm-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  font-size: 14px;
+  line-height: 16.8px;
+}
+
+.lm-art {
+  display: grid;
+  flex: none;
+  width: 200px;
+  height: 200px;
+  margin-top: 24px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.1);
+}
+.lm-art.lm-mosaic {
+  grid-template: 1fr 1fr / 1fr 1fr;
+}
+.lm-art-tile {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.lm-art img,
+.lm-thumb img,
+.lm-cover img,
+.lm-stage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .lm-title {
-  margin: 0;
+  margin: 16px 0 0;
   font-family: 'YouTube Sans', Roboto, sans-serif;
-  font-size: 34px;
+  font-size: 24px;
   font-weight: 700;
   line-height: 1.2;
 }
-.lm-subtitle {
-  margin-top: 4px;
-  font-size: 16px;
+.lm-kind,
+.lm-subtitle,
+.lm-description {
   color: rgba(255, 255, 255, 0.7);
+}
+.lm-kind {
+  margin-top: 8px;
+}
+.lm-description {
+  display: -webkit-box;
+  max-width: 100%;
+  margin-top: 8px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .lm-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
   margin-top: 16px;
 }
+.lm-head .lm-actions {
+  flex-wrap: nowrap;
+  gap: 32px;
+  height: 64px;
+}
 
 .lm-button,
+.lm-round,
 .lm-chip,
 .lm-bar-button,
 .lm-info-text,
-.lm-thumb-play {
+.lm-thumb-play,
+.lm-queue-item {
   border: 0;
   padding: 0;
   margin: 0;
@@ -85,6 +165,36 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page {
   color: inherit;
   cursor: pointer;
   background: transparent;
+}
+
+.lm-round {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  transition:
+    background-color 0.2s,
+    transform 0.2s;
+}
+.lm-round:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.lm-round.lm-play-all {
+  width: 64px;
+  height: 64px;
+  color: #030303;
+  background: #fff;
+}
+.lm-round.lm-play-all:hover {
+  transform: scale(1.05);
+}
+.lm-round:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .lm-button {
@@ -123,13 +233,19 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page {
 }
 
 .lm-page :focus-visible,
+.lm-player :focus-visible,
 .lm-bar :focus-visible {
   outline: 2px solid rgba(255, 255, 255, 0.9);
   outline-offset: 2px;
 }
 
+.lm-main {
+  min-width: 0;
+  padding-top: 40px;
+}
+
 .lm-folders {
-  margin-top: 16px;
+  margin-bottom: 16px;
   padding: 8px 16px 16px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 16px;
@@ -162,6 +278,7 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page {
   margin: 8px 0 0;
 }
 .lm-folders .lm-actions {
+  justify-content: flex-start;
   margin-top: 12px;
 }
 
@@ -169,7 +286,7 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 16px 0 0;
+  margin: 0 0 16px;
   padding: 12px 16px;
   border-radius: 8px;
   font-size: 14px;
@@ -191,20 +308,21 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page {
 
 .lm-tools {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
-  gap: 16px;
-  margin: 24px 0 16px;
+  gap: 12px;
+  width: 100%;
+  margin-top: 24px;
 }
 .lm-search {
   display: flex;
-  flex: 1 1 260px;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   box-sizing: border-box;
-  height: 40px;
-  max-width: 480px;
-  padding: 0 16px;
+  width: 100%;
+  max-width: 320px;
+  height: 36px;
+  padding: 0 12px;
   border-radius: 8px;
   color: #fff;
   background: rgba(255, 255, 255, 0.1);
@@ -218,7 +336,7 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page {
   border: 0;
   outline: 0 !important;
   font: inherit;
-  font-size: 16px;
+  font-size: 14px;
   color: #fff;
   background: transparent;
 }
@@ -231,7 +349,7 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page {
   gap: 8px;
 }
 .lm-chip {
-  height: 36px;
+  height: 32px;
   padding: 0 12px;
   border-radius: 8px;
   font-size: 14px;
@@ -268,15 +386,15 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page {
   right: 0;
   left: 0;
   display: grid;
-  grid-template-columns: 48px minmax(0, 3fr) minmax(0, 2fr) 64px;
+  grid-template-columns: 48px minmax(0, 1fr) 54px;
   align-items: center;
   gap: 16px;
   box-sizing: border-box;
   height: 68px;
   padding: 0 16px;
   border-radius: 16px;
-  font-size: 16px;
-  line-height: 19.2px;
+  font-size: 14px;
+  line-height: 16.8px;
   cursor: default;
   user-select: none;
 }
@@ -285,7 +403,8 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page {
 .lm-row.lm-current {
   background: rgba(255, 255, 255, 0.1);
 }
-.lm-row.lm-unavailable {
+.lm-row.lm-unavailable,
+.lm-queue-item.lm-unavailable {
   opacity: 0.4;
 }
 .lm-row:focus-visible {
@@ -298,19 +417,13 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  color: rgba(255, 255, 255, 0.5);
   background: rgba(255, 255, 255, 0.1);
 }
 .lm-thumb {
+  flex: none;
   width: 48px;
   height: 48px;
   border-radius: 8px;
-}
-.lm-thumb img,
-.lm-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 .lm-thumb-play {
   position: absolute;
@@ -327,13 +440,21 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page {
 .lm-row.lm-current .lm-thumb-play {
   opacity: 1;
 }
-.lm-names,
-.lm-album {
+/* Sonando: altavoz; al pasar el ratón, pausa. */
+.lm-halt,
+.lm-row:hover .lm-speaker,
+.lm-row:focus-within .lm-speaker {
+  display: none;
+}
+.lm-row:hover .lm-halt,
+.lm-row:focus-within .lm-halt {
+  display: block;
+}
+.lm-names {
   min-width: 0;
 }
 .lm-name,
-.lm-artist,
-.lm-album {
+.lm-artist {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -342,14 +463,13 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page {
   font-weight: 500;
 }
 .lm-artist {
-  height: 19.2px;
+  height: 16.8px;
   margin-top: 8px;
 }
 .lm-artist:empty {
   display: none;
 }
 .lm-artist,
-.lm-album,
 .lm-duration {
   color: rgba(255, 255, 255, 0.7);
 }
@@ -357,16 +477,273 @@ ytmusic-app:has(ytmusic-app-layout[player-page-open]) ~ .lm-page {
   text-align: right;
 }
 
-@media (max-width: 1000px) {
+/* Ancho: dos columnas, con la cabecera fija a la izquierda. */
+@container (min-width: 850px) {
   .lm-content {
-    padding-right: 16px;
-    padding-left: 16px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 24px;
+    max-width: 1160px;
+    padding: 0 32px 32px;
+  }
+  .lm-content.lm-bare {
+    flex-direction: column;
+    align-items: center;
+  }
+  .lm-head {
+    position: sticky;
+    top: 0;
+    box-sizing: border-box;
+    flex: 0 0 293px;
+    max-height: 100cqh;
+    padding: 0 16px 24px;
+    overflow-y: auto;
+    scrollbar-width: none;
+    font-size: 16px;
+    line-height: 19.2px;
+  }
+  .lm-art {
+    width: 245px;
+    height: 245px;
+    margin-top: 64px;
+  }
+  .lm-title {
+    font-size: 28px;
+  }
+  .lm-main {
+    flex: 1;
+    max-width: 779px;
+    padding-top: 64px;
+  }
+  .lm-bare .lm-main {
+    flex: none;
+    width: 100%;
   }
   .lm-row {
-    grid-template-columns: 48px minmax(0, 1fr) 56px;
+    font-size: 16px;
+    line-height: 19.2px;
   }
-  .lm-album {
-    display: none;
+  .lm-artist {
+    height: 19.2px;
+  }
+}
+
+/* --- Reproductor abierto --- */
+
+.lm-player {
+  right: 0;
+  z-index: 2;
+  visibility: hidden;
+  container-type: size;
+  transform: translateY(100%);
+  transition:
+    transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 0s linear 0.6s;
+}
+.lm-player.lm-open {
+  visibility: visible;
+  transform: none;
+  transition:
+    transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 0s;
+}
+.lm-player-content {
+  display: flex;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 40px 56px 0;
+}
+.lm-main-panel {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  margin-bottom: 40px;
+  container-type: size;
+}
+.lm-stage {
+  position: relative;
+  width: min(100cqw - 80px, 100cqh);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.4);
+}
+.lm-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 25px rgba(255, 255, 255, 0.12);
+}
+.lm-side {
+  display: flex;
+  flex: 0 0 50%;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0 0 50px 28px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: rgba(0, 0, 0, 0.25);
+  box-shadow:
+    0 0 60px rgba(0, 0, 0, 0.4),
+    inset 0 0 25px rgba(255, 255, 255, 0.12);
+}
+.lm-tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 48px;
+  margin: 12px 20px;
+  padding: 0 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.2);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+.lm-tab {
+  height: 36px;
+  margin: 0 4px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 36px;
+  text-transform: uppercase;
+  background: rgba(255, 255, 255, 0.15);
+}
+.lm-side-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+}
+.lm-queue-head {
+  margin: 12px 14px;
+  padding: 16px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+  background: rgba(20, 20, 20, 0.2);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.3);
+}
+.lm-queue-from {
+  font-size: 12px;
+  line-height: 18px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.5);
+}
+.lm-queue-name {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  letter-spacing: 0.3px;
+  color: rgba(255, 255, 255, 0.95);
+}
+.lm-queue {
+  position: relative;
+  margin: 8px 6px;
+}
+.lm-queue-item {
+  position: absolute;
+  top: 0;
+  right: 20px;
+  left: 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-sizing: border-box;
+  height: 58px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  text-align: left;
+}
+.lm-queue-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+.lm-queue-item.lm-current {
+  right: 15px;
+  left: 15px;
+  border-color: rgba(255, 255, 255, 0.15);
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.2),
+    rgba(255, 255, 255, 0.1)
+  );
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.4),
+    inset 0 1px 1px rgba(255, 255, 255, 0.2);
+}
+.lm-queue-item .lm-thumb {
+  width: 32px;
+  height: 32px;
+}
+.lm-queue-item:hover .lm-thumb-play,
+.lm-queue-item:focus-visible .lm-thumb-play,
+.lm-queue-item.lm-current .lm-thumb-play {
+  opacity: 1;
+}
+.lm-queue-names {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.lm-queue-title,
+.lm-queue-artist {
+  display: block;
+  height: 19.2px;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 19.2px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lm-queue-title {
+  margin-bottom: 2px;
+  font-weight: 500;
+  letter-spacing: 0.3px;
+  color: rgba(255, 255, 255, 0.9);
+}
+.lm-queue-artist:empty {
+  display: none;
+}
+.lm-queue-artist,
+.lm-queue-duration {
+  color: rgba(255, 255, 255, 0.5);
+}
+.lm-queue-item.lm-current .lm-queue-artist {
+  color: rgba(255, 255, 255, 0.85);
+}
+.lm-queue-duration {
+  font-size: 16px;
+}
+
+@container (max-width: 850px) {
+  .lm-player-content {
+    flex-direction: column;
+    padding: 16px 32px 0;
+    overflow-y: auto;
+  }
+  .lm-main-panel {
+    flex: none;
+    height: calc(100cqh - 16px);
+    margin-bottom: 0;
+  }
+  .lm-stage {
+    width: min(100cqw - 32px, 100cqh);
+  }
+  .lm-side {
+    flex: none;
+    height: 300px;
+    margin: 0 0 50px;
   }
 }
 
@@ -444,13 +821,16 @@ html[data-local-music-bar] ytmusic-player[player-ui-state='MINIPLAYER'] {
   border-radius: 50%;
   background: #fff;
 }
-.lm-progress::-webkit-slider-thumb {
-  opacity: 0;
-  transition: opacity 0.2s;
+/* Como la real: con el color del tema y el pulsador a la vista. */
+.lm-progress::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    var(--paper-progress-active-color-1, #f03) var(--lm-fill),
+    rgba(255, 255, 255, 0.1) var(--lm-fill)
+  );
 }
-.lm-progress:hover::-webkit-slider-thumb,
-.lm-progress:focus-visible::-webkit-slider-thumb {
-  opacity: 1;
+.lm-progress::-webkit-slider-thumb {
+  background: var(--paper-progress-active-color-1, #f03);
 }
 
 .lm-bar-button {
@@ -466,8 +846,8 @@ html[data-local-music-bar] ytmusic-player[player-ui-state='MINIPLAYER'] {
 .lm-bar-button:hover {
   background: rgba(255, 255, 255, 0.1);
 }
-.lm-bar-button[aria-pressed='false'] {
-  color: rgba(255, 255, 255, 0.5);
+.lm-bar-button[aria-pressed='true'] {
+  background: rgba(255, 255, 255, 0.2);
 }
 .lm-repeat-one {
   position: absolute;
@@ -559,7 +939,8 @@ html[data-local-music-bar] ytmusic-player[player-ui-state='MINIPLAYER'] {
 .lm-classic .lm-cover {
   width: 40px;
   height: 40px;
-  border-radius: 8px;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
 .lm-classic .lm-info-text {
   flex: 0 1 auto;
@@ -586,11 +967,15 @@ html[data-local-music-bar] ytmusic-player[player-ui-state='MINIPLAYER'] {
 }
 .lm-classic .lm-volume .lm-mute {
   top: 18px;
-  right: 192px;
+  right: 144px;
 }
 .lm-classic .lm-volume-slider {
   top: 28px;
-  right: 244px;
+  right: 196px;
+}
+.lm-classic .lm-expand {
+  top: 18px;
+  right: 4px;
 }
 .lm-classic .lm-repeat {
   top: 18px;
@@ -629,12 +1014,6 @@ html[data-local-music-bar] ytmusic-player[player-ui-state='MINIPLAYER'] {
 }
 .lm-mini .lm-repeat {
   left: 256px;
-}
-.lm-mini .lm-bar-button[aria-pressed='false'] {
-  color: #fff;
-}
-.lm-mini .lm-bar-button[aria-pressed='true'] {
-  background: rgba(255, 255, 255, 0.2);
 }
 .lm-mini .lm-info {
   right: calc(50% + 168px);
@@ -699,15 +1078,40 @@ html[data-local-music-bar] ytmusic-player[player-ui-state='MINIPLAYER'] {
     display: none;
   }
 }
-@media (max-width: 950px) {
+/* Estrecha: como la real, sin carátula, tiempo, repetir ni aleatorio. */
+@media (max-width: 935px) {
   .lm-classic .lm-info {
-    right: 240px;
-    left: 250px;
+    right: 150px;
+    left: 222px;
+    justify-content: flex-start;
   }
   .lm-classic .lm-info-spacer,
-  .lm-classic .lm-volume-slider {
+  .lm-classic .lm-volume-slider,
+  .lm-classic .lm-cover,
+  .lm-classic .lm-time,
+  .lm-classic .lm-repeat,
+  .lm-classic .lm-shuffle {
     display: none;
   }
+  .lm-classic .lm-volume .lm-mute {
+    right: 48px;
+  }
+}
+
+/* La flecha abre y cierra el reproductor. */
+.lm-expand {
+  transition:
+    transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 0.2s;
+}
+.lm-expand[aria-expanded='true'] {
+  transform: rotate(180deg);
+}
+.lm-mini .lm-expand {
+  top: 20px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
 }
 
 /* --- Avisos --- */
@@ -727,7 +1131,10 @@ html[data-local-music-bar] ytmusic-player[player-ui-state='MINIPLAYER'] {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .lm-page,
+  .lm-player,
   .lm-page *,
+  .lm-player *,
   .lm-bar * {
     animation: none !important;
     transition: none !important;

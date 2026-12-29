@@ -9,6 +9,9 @@ import style from './style.css?inline';
 const COLOR_KEY = '--ytmusic-album-color';
 const DARK_COLOR_KEY = '--ytmusic-album-color-dark';
 const RATIO_KEY = '--ytmusic-album-color-ratio';
+const LOCAL_ART_ATTR = 'data-glassy-local-art';
+/** Variables de tema que este plugin ha pintado. */
+const themed = new Set<string>();
 
 type Config = {
   enabled: boolean;
@@ -102,20 +105,14 @@ export default createPlugin({
 
       const fastAverageColor = new FastAverageColor();
 
-      document.addEventListener('videodatachange', async (event) => {
-        if (event.detail.name !== 'dataloaded') return;
-
-        const playerResponse = playerApi.getPlayerResponse();
-        const thumbnail =
-          playerResponse?.videoDetails?.thumbnail?.thumbnails?.at(0);
-        if (!thumbnail) return;
-
+      const applyColor = async (url: string, isCurrent: () => boolean) => {
         const albumColor = await fastAverageColor
-          .getColorAsync(thumbnail.url)
+          .getColorAsync(url)
           .catch((err) => {
             console.error(err);
             return null;
           });
+        if (!isCurrent()) return;
 
         if (albumColor) {
           const target = Color(albumColor.hex);
@@ -151,6 +148,35 @@ export default createPlugin({
           }
         }
         (this as Renderer).updateColor(alpha ?? 1);
+      };
+
+      // Con música local sonando manda su carátula; al volver, la de YouTube.
+      const localArt = () =>
+        document.documentElement.getAttribute(LOCAL_ART_ATTR);
+      const applyYouTube = () => {
+        const thumbnail = playerApi
+          .getPlayerResponse()
+          ?.videoDetails?.thumbnail?.thumbnails?.at(0);
+        if (thumbnail) {
+          applyColor(thumbnail.url, () => !localArt());
+          return;
+        }
+        // Sin canción de YouTube no hay color suyo al que volver: se retira.
+        for (const name of [COLOR_KEY, DARK_COLOR_KEY, ...themed])
+          document.documentElement.style.removeProperty(name);
+      };
+      new MutationObserver(() => {
+        const url = localArt();
+        if (url) applyColor(url, () => localArt() === url);
+        else applyYouTube();
+      }).observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: [LOCAL_ART_ATTR],
+      });
+
+      document.addEventListener('videodatachange', (event) => {
+        if (event.detail.name !== 'dataloaded' || localArt()) return;
+        applyYouTube();
       });
     },
     onConfigChange(config) {
@@ -259,6 +285,7 @@ export default createPlugin({
 
       const getMixedColor = (this as Renderer).getMixedColor.bind(this);
       Object.entries(variableMap).map(([variable, color]) => {
+        themed.add(variable);
         const key = colorKeyMap[variable] ?? COLOR_KEY;
         const ratio = ratioMap[variable] ?? undefined;
 

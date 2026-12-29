@@ -48,16 +48,18 @@ export const Bar = (props: {
   const [cover, setCover] = createSignal<string | null>(null);
   createEffect(
     on(
-      () => state().track?.id,
-      (id) => {
+      [() => state().track?.id, store.artVersion],
+      ([id]) => {
         setCover(null);
         if (!id) return;
-        player.loadCover(id).then((image) => {
-          if (state().track?.id === id) setCover(image?.src ?? null);
+        store.art.load(id).then((url) => {
+          if (state().track?.id === id) setCover(url);
         });
       },
     ),
   );
+  const openLabel = () =>
+    text(store.playerOpen() ? 'close-player' : 'open-player');
 
   const elapsed = () => drag() ?? state().currentTime;
   const progress = () =>
@@ -188,6 +190,16 @@ export const Bar = (props: {
           onClick={() => volume.toggle()}
         />
       </div>
+      <button
+        aria-expanded={store.playerOpen()}
+        aria-label={openLabel()}
+        class="lm-bar-button lm-expand"
+        onClick={() => props.onOpen()}
+        title={openLabel()}
+        type="button"
+      >
+        <Icon d={ICONS.arrowUp} />
+      </button>
     </div>
   );
 };

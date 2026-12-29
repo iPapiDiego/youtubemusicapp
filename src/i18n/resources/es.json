@@ -762,7 +762,18 @@
         "seek": "Buscar en la canción",
         "repeat-off": "Repetir todo",
         "repeat-all": "Repetir una",
-        "repeat-one": "Desactivar repetición"
+        "repeat-one": "Desactivar repetición",
+        "kind": "Playlist local",
+        "hours_one": "{{count}} hora",
+        "hours_other": "{{count}} horas",
+        "minutes_one": "{{count}} minuto",
+        "minutes_other": "{{count}} minutos",
+        "and": " y ",
+        "up-next": "A continuación",
+        "playing-from": "Reproduciendo desde",
+        "player-view": "Reproductor de música local",
+        "open-player": "Abrir reproductor",
+        "close-player": "Cerrar reproductor"
       }
     },
     "page-cache": {

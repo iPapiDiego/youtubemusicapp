@@ -1,5 +1,12 @@
 import { createPlaybackOwner } from './owner';
-import { createQueue, next, previous, setRepeat, setShuffle } from './queue';
+import {
+  createQueue,
+  next,
+  playOrder,
+  previous,
+  setRepeat,
+  setShuffle,
+} from './queue';
 
 import type {
   LocalPlayerState,
@@ -50,6 +57,8 @@ export const createLocalEngine = (deps: EngineDeps) => {
   let queue: LocalQueue | null = null;
   // La lista pedida, ya resuelta: state() sale varias veces por segundo.
   let listed: LocalTrack[] = [];
+  let ordered: LocalTrack[] = [];
+  let orderedFrom: readonly string[] | null = null;
   let loaded: string | null = null;
   let waiting: unknown;
   let warning: LocalPlayerWarning | null = null;
@@ -58,6 +67,16 @@ export const createLocalEngine = (deps: EngineDeps) => {
 
   const available = (id: string) =>
     !failed.has(id) && tracks.get(id)?.available === true;
+
+  // Solo se rehace cuando cambia el orden, no en cada aviso.
+  const upcoming = () => {
+    const order = queue ? playOrder(queue) : null;
+    if (order !== orderedFrom) {
+      orderedFrom = order;
+      ordered = (order ?? []).flatMap((id) => tracks.get(id) ?? []);
+    }
+    return ordered;
+  };
 
   const state = (): LocalPlayerState => {
     const track = queue?.currentId
@@ -75,6 +94,7 @@ export const createLocalEngine = (deps: EngineDeps) => {
       shuffle: queue?.shuffle ?? false,
       repeat: queue?.repeat ?? 'off',
       queue: listed,
+      order: upcoming(),
       warning,
     };
   };
@@ -104,6 +124,8 @@ export const createLocalEngine = (deps: EngineDeps) => {
     empty();
     queue = null;
     listed = [];
+    orderedFrom = null;
+    ordered = [];
     tracks.clear();
     failed.clear();
     warning = reason;
@@ -260,6 +282,7 @@ export const createLocalEngine = (deps: EngineDeps) => {
       failed.clear();
       for (const track of list) tracks.set(track.id, track);
       listed = [...tracks.values()];
+      orderedFrom = null;
       queue = createQueue([...tracks.keys()], { startId, shuffle, repeat });
       warning = null;
       // La misma canción pedida otra vez empieza desde el principio.
@@ -273,6 +296,13 @@ export const createLocalEngine = (deps: EngineDeps) => {
       }
       queue = { ...queue, currentId: first };
       claim(first);
+    },
+    jump: (id: string) => {
+      if (!queue || !available(id)) return;
+      warning = null;
+      queue = { ...queue, currentId: id };
+      if (owned === 'local') start(id, true);
+      else claim(id);
     },
     pause,
     resume,

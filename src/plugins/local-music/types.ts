@@ -230,6 +230,8 @@ export interface LocalPlayerState {
   shuffle: boolean;
   repeat: RepeatMode;
   queue: LocalTrack[];
+  /** La misma lista en el orden en que va a sonar (aleatorio incluido). */
+  order: LocalTrack[];
   warning: LocalPlayerWarning | null;
 }
 
@@ -240,6 +242,8 @@ export interface LocalMusicPlayerApi {
     startId?: string,
     options?: { shuffle?: boolean; repeat?: RepeatMode },
   ): void;
+  /** Salta a una canción de la cola sin rehacerla. */
+  jump(id: string): void;
   toggle(): void;
   pause(): void;
   resume(): void;

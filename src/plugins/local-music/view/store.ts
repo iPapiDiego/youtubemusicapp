@@ -3,7 +3,13 @@ import { createSignal } from 'solid-js';
 
 import { t } from '@/i18n';
 
-import { loadAllTracks, type SortOrder, WARNING_KEYS } from './logic';
+import { createArtwork } from './art';
+import {
+  loadAllTracks,
+  mosaicTracks,
+  type SortOrder,
+  WARNING_KEYS,
+} from './logic';
 
 import type {
   LocalLibraryState,
@@ -36,13 +42,34 @@ export const createViewStore = (
   const [playing, setPlaying] = createSignal<LocalPlayerState>(player.state());
   const [toast, setToast] = createSignal('');
   const [open, setOpen] = createSignal(false);
-  const covers = new Map<string, string | null>();
+  const [playerOpen, setPlayerOpen] = createSignal(false);
+  // Totales de toda la biblioteca: la búsqueda no los cambia.
+  const [summary, setSummary] = createSignal({ count: 0, seconds: 0 });
+  const [mosaic, setMosaic] = createSignal<LocalTrack[]>([], {
+    equals: (a, b) =>
+      a.length === b.length && a.every((item, i) => item.id === b[i].id),
+  });
+  const [artVersion, setArtVersion] = createSignal(0);
+  const art = createArtwork(player);
+  const forgetArt = () => {
+    art.clear();
+    setArtVersion(artVersion() + 1);
+  };
 
   let disposed = false;
   let generation = 0;
   let debounce = 0;
   let toastTimer = 0;
   let listing: Promise<LocalTrack[] | undefined> = Promise.resolve([]);
+  let stale = true;
+  const summarize = (all: LocalTrack[]) => {
+    stale = false;
+    setSummary({
+      count: all.length,
+      seconds: all.reduce((sum, track) => sum + track.duration, 0),
+    });
+    setMosaic(mosaicTracks(all));
+  };
 
   const notify = (message: string) => {
     window.clearTimeout(toastTimer);
@@ -67,6 +94,16 @@ export const createViewStore = (
     )
       .then((all) => {
         if (all && isCurrent()) {
+          if (!search()) summarize(all);
+          // Cambió la biblioteca con una búsqueda puesta: se cuenta aparte.
+          else if (stale)
+            loadAllTracks(
+              (query) => library.page(query),
+              { search: '', order: order() },
+              isCurrent,
+            )
+              .then((full) => full && isCurrent() && summarize(full))
+              .catch(() => {});
           setTracks(all);
           setTotal(all.length);
           setLoaded(true);
@@ -89,7 +126,8 @@ export const createViewStore = (
 
   const unsubscribeLibrary = library.subscribe((value) => {
     setState(value);
-    covers.clear();
+    stale = true;
+    if (!value.scanning) forgetArt();
     later(250);
   });
   let lastWarning = playing().warning;
@@ -109,7 +147,8 @@ export const createViewStore = (
     action()
       .then((value) => {
         setState(value);
-        covers.clear();
+        stale = true;
+        forgetArt();
         later(0);
       })
       .catch(() => notify(text('action-failed')));
@@ -142,7 +181,12 @@ export const createViewStore = (
     toast,
     open,
     setOpen,
-    covers,
+    playerOpen,
+    setPlayerOpen,
+    summary,
+    mosaic,
+    art,
+    artVersion,
     notify,
     setSearch(value: string) {
       setSearch(value);
@@ -171,6 +215,7 @@ export const createViewStore = (
       window.clearTimeout(toastTimer);
       unsubscribeLibrary();
       unsubscribePlayer();
+      art.dispose();
     },
   };
 };
