@@ -10,6 +10,8 @@ const COLOR_KEY = '--ytmusic-album-color';
 const DARK_COLOR_KEY = '--ytmusic-album-color-dark';
 const RATIO_KEY = '--ytmusic-album-color-ratio';
 const LOCAL_ART_ATTR = 'data-glassy-local-art';
+/** Si está, el color sale de aquí y no de la imagen del fondo. */
+const LOCAL_TINT_ATTR = 'data-glassy-local-tint';
 /** Variables de tema que este plugin ha pintado. */
 const themed = new Set<string>();
 
@@ -151,8 +153,11 @@ export default createPlugin({
       };
 
       // Con música local sonando manda su carátula; al volver, la de YouTube.
-      const localArt = () =>
-        document.documentElement.getAttribute(LOCAL_ART_ATTR);
+      const localArt = () => {
+        const root = document.documentElement;
+        const art = root.getAttribute(LOCAL_ART_ATTR);
+        return art && (root.getAttribute(LOCAL_TINT_ATTR) ?? art);
+      };
       const applyYouTube = () => {
         const thumbnail = playerApi
           .getPlayerResponse()

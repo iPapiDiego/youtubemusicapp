@@ -90,18 +90,42 @@ const hash = (value: string) => {
   return result >>> 0;
 };
 
+/** Luminancia relativa (WCAG) de un color HSL. */
+const luminance = (hue: number, saturation: number, lightness: number) => {
+  const chroma = saturation * Math.min(lightness, 1 - lightness);
+  const channel = (n: number) => {
+    const k = (n + (hue / 30)) % 12;
+    const value = lightness - (chroma * Math.max(-1, Math.min(k - 3, 9 - k, 1)));
+    return value <= 0.040_45
+      ? value / 12.92
+      : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  return (0.2126 * channel(0)) + (0.7152 * channel(8)) + (0.0722 * channel(4));
+};
+
+/**
+ * El tema oscurece un 30 % el color de la carátula y con él pinta el avance
+ * sobre la barra negra: cada tono necesita su claridad (los azules, más).
+ */
+const coverLightness = (hue: number) => {
+  let lightness = 62;
+  while (lightness < 82 && luminance(hue, 0.6, lightness * 0.007) < 0.15)
+    lightness++;
+  return lightness;
+};
+
 /** Carátula sobria hecha en local: la misma canción da siempre la misma. */
 export const generatedCover = (id: string) => {
   const seed = hash(id);
   const hue = seed % 360;
-  const next = (hue + 30 + ((seed >>> 9) % 60)) % 360;
+  const next = (hue + 20 + ((seed >>> 9) % 30)) % 360;
   const svg =
     '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="720" viewBox="0 0 24 24">' +
     '<linearGradient id="g" x1="0" y1="0" x2="1" y2="1">' +
-    `<stop offset="0" stop-color="hsl(${hue},38%,36%)"/>` +
-    `<stop offset="1" stop-color="hsl(${next},42%,14%)"/>` +
+    `<stop offset="0" stop-color="hsl(${hue},62%,${coverLightness(hue) + 8}%)"/>` +
+    `<stop offset="1" stop-color="hsl(${next},62%,${coverLightness(next) - 6}%)"/>` +
     '</linearGradient><rect width="24" height="24" fill="url(#g)"/>' +
-    '<path fill="#fff" fill-opacity=".55" transform="translate(7.2 7.2) scale(.4)" ' +
+    '<path fill="#fff" fill-opacity=".9" transform="translate(7.2 7.2) scale(.4)" ' +
     'd="M19 3v13.5a3.5 3.5 0 11-2-3.163V7.28l-8 1.6v9.62a3.5 3.5 0 11-2-3.163V5.4L19 3Z"/></svg>';
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 };

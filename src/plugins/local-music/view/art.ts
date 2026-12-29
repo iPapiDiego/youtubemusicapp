@@ -6,6 +6,8 @@ import { generatedCover } from './logic';
 import type { LocalMusicPlayerApi, LocalPlayerState } from '../types';
 
 export const ART_ATTR = 'data-glassy-local-art';
+/** Solo con carátula generada: de ella sale el color, no el fondo. */
+export const TINT_ATTR = 'data-glassy-local-tint';
 const MAX_ART = 300;
 const ART_SIZE = 720;
 
@@ -37,11 +39,40 @@ const generated = (id: string) =>
     image.src = source;
   });
 
+/**
+ * Las generadas son claras para que el color del tema se lea; de fondo, esa
+ * claridad se comería el texto blanco.
+ */
+const dimmed = (url: string) =>
+  new Promise<string>((resolve) => {
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      const context = canvas.getContext('2d');
+      if (!context) return resolve(url);
+      context.drawImage(image, 0, 0);
+      context.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      canvas.toBlob(
+        (blob) => resolve(blob ? URL.createObjectURL(blob) : url),
+        'image/jpeg',
+        0.9,
+      );
+    };
+    image.onerror = () => resolve(url);
+    image.src = url;
+  });
+
 export const createArtwork = (player: LocalMusicPlayerApi) => {
   const cache = new Map<string, string>();
   const pending = new Map<string, Promise<string>>();
   // Lo que se está viendo de la canción actual no se libera.
   const pinned: string[] = [];
+  const made = new Set<string>();
+  // Las últimas copias oscuras: el fondo puede estar aún cargando una.
+  const backdrops: string[] = [];
   let generation = 0;
 
   const release = (url: string) => {
@@ -71,7 +102,11 @@ export const createArtwork = (player: LocalMusicPlayerApi) => {
       const mine = generation;
       result = player
         .loadCover(id)
-        .then((image) => image ?? generated(id))
+        .then((image) => {
+          if (image) made.delete(id);
+          else made.add(id);
+          return image ?? generated(id);
+        })
         .then((image) =>
           typeof image === 'string' ? image : thumbnail(image),
         )
@@ -99,12 +134,21 @@ export const createArtwork = (player: LocalMusicPlayerApi) => {
     if (!id) {
       pinned.length = 0;
       root.removeAttribute(ART_ATTR);
+      root.removeAttribute(TINT_ATTR);
       return;
     }
     pinned.unshift(id);
     pinned.length = Math.min(pinned.length, 3);
-    load(id).then((url) => {
-      if (current === id) root.setAttribute(ART_ATTR, url);
+    load(id).then(async (url) => {
+      const backdrop = made.has(id) ? await dimmed(url) : url;
+      if (backdrop !== url) {
+        backdrops.push(backdrop);
+        while (backdrops.length > 3) release(backdrops.shift()!);
+      }
+      if (current !== id) return;
+      if (backdrop === url) root.removeAttribute(TINT_ATTR);
+      else root.setAttribute(TINT_ATTR, url);
+      root.setAttribute(ART_ATTR, backdrop);
     });
   };
   const unsubscribe = player.subscribe(publish);
@@ -129,6 +173,8 @@ export const createArtwork = (player: LocalMusicPlayerApi) => {
       unsubscribe();
       current = null;
       document.documentElement.removeAttribute(ART_ATTR);
+      document.documentElement.removeAttribute(TINT_ATTR);
+      backdrops.splice(0).forEach(release);
       pinned.length = 0;
       clear();
     },
