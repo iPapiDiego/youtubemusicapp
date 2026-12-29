@@ -231,7 +231,8 @@ test.describe('decoder con FFmpeg real', () => {
       const body = Buffer.from(await full.arrayBuffer());
       expect(body.subarray(0, 4).toString()).toBe('RIFF');
       expect(body.length).toBeGreaterThan(seconds * rate * channels * 2);
-      expect(body.length).toBeLessThan(seconds * rate * channels * 2 + 200);
+      const audioBytes = seconds * rate * channels * 2;
+      expect(body.length).toBeLessThan(audioBytes + 200);
       const range = await request(id, { range: 'bytes=1000-1999' });
       expect(range.status).toBe(206);
       expect(Buffer.from(await range.arrayBuffer())).toEqual(

@@ -25,9 +25,11 @@ export const aiff = (seconds = 1) => {
   // 8000 en coma extendida de 80 bits.
   comm.writeUInt16BE(0x40_0b, 8);
   comm.writeUInt32BE(0xfa_00_00_00, 10);
-  const data = Buffer.alloc(8 + frames * 2);
+  const pcm = Buffer.alloc(frames * 2);
   for (let i = 0; i < frames; i++)
-    data.writeInt16BE(Math.round(Math.sin(i / 3) * 8000), 8 + i * 2);
+    pcm.writeInt16BE(Math.round(Math.sin(i / 3) * 8000), i * 2);
+  // SSND empieza con desplazamiento y tamaño de bloque, ambos a cero.
+  const data = Buffer.concat([Buffer.alloc(8), pcm]);
   return chunk(
     'FORM',
     Buffer.concat([
@@ -63,7 +65,8 @@ export const silentApe = (seconds = 3) => {
   const seektable = Buffer.alloc(seconds * 4);
   const first = 52 + 24 + seektable.length;
   const frames = Array.from({ length: seconds }, (_, i) => {
-    seektable.writeUInt32LE(first + i * frameBytes, i * 4);
+    const offset = i * frameBytes;
+    seektable.writeUInt32LE(first + offset, i * 4);
     const frame = Buffer.alloc(frameBytes);
     frame.writeUInt32LE(0x80_00_00_00, 0);
     frame.writeUInt32LE(3, 4);
